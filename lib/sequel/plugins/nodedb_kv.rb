@@ -7,13 +7,9 @@ module Sequel
     #     plugin :nodedb_kv
     #   end
     #
-    #   Session.kv_set("sess_abc", "token-xyz")
+    #   Session.kv_set("sess_abc", "token-xyz", ttl: 3600)
     #   Session.kv_get("sess_abc")
     #   Session.kv_delete("sess_abc")
-    #
-    # WARNING: Per-row TTL (the `ttl:` option) is currently broken on
-    # upstream NodeDB — the UPDATE targets a nonexistent `ttl` column
-    # and silently nulls `value`. Avoid `ttl:` until fixed upstream.
     module NodedbKv
       module ClassMethods
         # Returns the value for `key`, or nil if not found.
@@ -22,9 +18,8 @@ module Sequel
           db.kv_get(table_name, key)
         end
 
-        # Inserts or updates `key` => `value`. Optionally issues a
-        # `SET ttl` statement. Returns `value`. Delegates to
-        # Database#kv_set.
+        # Inserts or updates `key` => `value`, with an optional TTL in
+        # seconds. Returns `value`. Delegates to Database#kv_set.
         def kv_set(key, value, ttl: nil)
           db.kv_set(table_name, key, value, ttl: ttl)
         end

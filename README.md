@@ -250,10 +250,6 @@ Post.fts_search("machine learning", limit: 20)  # => [{ "id" => "p1" }, ...]
 Post.fts_search("nural networks", fuzzy: true)
 ```
 
-KV note: per-row TTL (`kv_set`'s `ttl:` option) is currently broken on
-upstream NodeDB — the UPDATE targets a nonexistent `ttl` column and
-silently nulls `value`. Avoid `ttl:` until fixed upstream.
-
 Graph note: libpq prints harmless `could not interpret result from
 server: INSERT EDGE / GRAPH ...` lines to stderr for NodeDB's custom
 command tags — the statements succeed.

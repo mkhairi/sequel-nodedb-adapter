@@ -156,14 +156,25 @@ RSpec.describe "Sequel NodeDB adapter", :integration do
       expect(db.kv_get(name, "k1")).to be_nil
     end
 
-    # SQL-shape only — never executed live. On current upstream the ttl
-    # UPDATE targets a nonexistent `ttl` column and silently nulls
-    # `value`; running it would corrupt the row. The AR concern emits
-    # the same shared-builder statement, so the shape stays asserted
-    # here in lockstep.
-    it "kv_set's ttl: option builds the shared SET ttl statement" do
-      sql = NodeDB::SQL::KV.set_ttl(table: "t", key: "'k'", ttl: 3600)
-      expect(sql).to eq("UPDATE t SET ttl = 3600 WHERE key = 'k'")
+    it "kv_set ttl: expires a new key and an overwritten one" do
+      db.create_collection(name, engine: :kv)
+
+      db.kv_set(name, "old", "v1")
+      db.kv_set(name, "old", "v2", ttl: 1)
+      db.kv_set(name, "new", "v1", ttl: 1)
+      db.kv_set(name, "kept", "v1")
+
+      expect(db.kv_get(name, "old")).to eq("v2")
+      sleep 3
+      expect(%w[old new kept].map { |k| db.kv_get(name, k) }).to eq([nil, nil, "v1"])
+    end
+
+    it "kv_set rejects a ttl that is not a positive integer" do
+      db.create_collection(name, engine: :kv)
+
+      expect { db.kv_set(name, "k1", "v1", ttl: "1; DROP COLLECTION x") }.to raise_error(ArgumentError)
+      expect { db.kv_set(name, "k1", "v1", ttl: -5) }.to raise_error(ArgumentError, /positive/)
+      expect(db.kv_get(name, "k1")).to be_nil
     end
 
     it "search_fts returns id rows for matching text, [] for no match" do
