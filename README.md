@@ -102,6 +102,13 @@ DB = Sequel.connect(
 DB["SELECT 1+1 AS r"].first  # => { r: "2" }
 ```
 
+The database must exist before you connect. The daemon bootstraps a
+database named `default`. Use it, or create your own first:
+
+```bash
+psql -h localhost -p 6432 -U nodedb -d default -c "CREATE DATABASE myapp"
+```
+
 URL-style works too:
 
 ```ruby
