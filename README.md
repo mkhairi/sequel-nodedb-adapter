@@ -2,8 +2,8 @@
 
 > ## ⚠️ ALPHA — DO NOT USE IN PRODUCTION
 >
-> Version: **`0.1.0.alpha.8`**. Requires NodeDB **0.7.0-dev or newer**
-> (verified against upstream `main` at `4b7784861`).
+> Version: **`0.1.0.alpha.9`**. Requires NodeDB **0.7.0-dev or newer**
+> (verified against upstream `main` at `c8d9071f0`).
 >
 > This adapter is **experimental, incomplete, and unaudited**. It has
 > **never been used or tested in any production environment**. Core
@@ -42,17 +42,17 @@ type mapping, and SQL building.
 | Schema parsing    | Working — `DESCRIBE`-based, hides `__` internals, dedupes the duplicate `id` row |
 | Dataset           | Working — insert / select / where / count / update / delete round-trip; bare unqualified identifiers emitted (NodeDB requirement) |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 24 examples, 0 failures, against a live daemon |
-| NodeDB versions   | **0.7.0-dev+** (latest retest 2026-11-07 against `main` at `4b7784861`) |
+| Test suite        | `bundle exec rspec` — 34 examples, 0 failures, against a live daemon |
+| NodeDB versions   | **0.7.0-dev+** (latest retest 2026-12-07 against `main` at `c8d9071f0`) |
 | Stability         | **Experimental.** Use the AR adapter for production-shaped work today. |
 
 ## Requirements
 
 - Ruby 3.2+
 - `sequel` >= 5.0
-- `nodedb-ruby` >= 0.1.0.alpha.11
+- `nodedb-ruby` >= 0.1.0.alpha.12
 - **NodeDB 0.7.0-dev or newer**, pgwire on `localhost:6432` by default.
-  Verified against upstream `main` at `4b7784861`. Earlier builds are
+  Verified against upstream `main` at `c8d9071f0`. Earlier builds are
   untested. A pre-0.4 data directory makes the daemon panic at boot, so
   start fresh.
 
@@ -308,7 +308,7 @@ history keeps the record). Canonical per-bug records (reproductions,
 workaround history, retests) live in the
 [AR adapter issue tracker][ar-bugs]; the user-facing summary is
 [KNOWN_ISSUES.md][ar-known]. Last retested:
-**2026-11-07** against upstream `main` at `4b7784861`.
+**2026-12-07** against upstream `main` at `c8d9071f0`.
 
 [ar-bugs]: https://github.com/mkhairi/activerecord-nodedb-adapter/issues?q=%22%5Bupstream%3ANodeDB%5D%22
 [ar-known]: https://github.com/mkhairi/activerecord-nodedb-adapter/blob/main/docs/KNOWN_ISSUES.md

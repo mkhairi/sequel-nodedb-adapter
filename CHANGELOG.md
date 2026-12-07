@@ -11,6 +11,47 @@ deprecation. Bump `N` in `0.1.0.alpha.N` for any user-visible change.
 This gem is a **stub**. New NodeDB features land first in
 `activerecord-nodedb-adapter` and mirror here.
 
+## [0.1.0.alpha.9] — 2026-12-07
+
+Tracks NodeDB upstream 0.7.0-dev at `c8d9071f0`. Requires
+`nodedb-ruby >= 0.1.0.alpha.12`.
+
+### Changed
+
+- Requires `nodedb-ruby >= 0.1.0.alpha.12`. The entries marked (floor)
+  come from it.
+- `graph_traverse` with the default `:both` returns inbound neighbours
+  too. Before, it walked outbound edges only. (floor)
+- `graph_traverse` raises `ArgumentError` on an unknown direction.
+  (floor)
+- `search_vector` raises `ArgumentError` on a nil, non-numeric, NaN,
+  infinite or empty embedding. (floor)
+
+### Fixed
+
+- `graph_traverse` with `direction: :inbound` or `:outbound` no longer
+  fails with a parse error. (floor)
+- `since` and `until_time` keep milliseconds. (floor)
+
+- `kv_set(ttl:)` writes the TTL in the same `INSERT ... ON CONFLICT`.
+  It used to send a second `UPDATE ... SET ttl`, which upstream rejects.
+  A non-numeric TTL, or one of 0 or less, raises. (#41)
+- `Sequel::Model#save` on an existing record and `#destroy` work. Before,
+  both raised `Sequel::NoExistingObject` after the write had run.
+  `Dataset#update` and `#delete` return an Integer row count.
+  `Dataset#insert` returns nil, because NodeDB returns no generated id.
+  (#39)
+
+### Security
+
+- `sslmode`, `sslrootcert`, `sslcert`, `sslkey`, `sslcrl`,
+  `connect_timeout`, `application_name` and the `keepalives*` options
+  reach libpq, from the options hash or the URL query. Before,
+  `sslmode=verify-full` ran as libpq's default `prefer`, with no
+  certificate check. (#40)
+- `time_bucket` raises `ArgumentError` on an unsafe interval or `as:`.
+  It no longer allows SQL injection. (floor)
+
 ## [0.1.0.alpha.8] — 2026-11-07
 
 Tracks NodeDB upstream 0.7.0-dev at `4b7784861`. Requires
