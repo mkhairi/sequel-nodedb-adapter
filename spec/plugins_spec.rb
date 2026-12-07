@@ -47,6 +47,33 @@ RSpec.describe "Sequel NodeDB model plugins", :integration do
       model.graph_delete_edge(from: "alice", to: "bob", type: "knows")
       expect(model.graph_stats.first["edge_count"].to_i).to eq(1)
     end
+
+    it "follows the edge direction" do
+      db.create_collection(name, engine: :document_strict, columns: ["id TEXT PRIMARY KEY"])
+      # Unique ids, so edges left on a reused id cannot reach this example.
+      a, b, c = %w[a b c].map { |p| "#{p}_#{SecureRandom.hex(4)}" }
+      db.execute("INSERT INTO #{name} (id) VALUES ('#{a}'), ('#{b}'), ('#{c}')")
+
+      model = Sequel::Model(db[name.to_sym])
+      model.plugin :nodedb_graph
+      model.graph_insert_edge(from: a, to: b, type: "knows")
+      model.graph_insert_edge(from: b, to: c, type: "knows")
+
+      expect(model.graph_traverse(from: b, direction: :outbound)).to contain_exactly(c)
+      expect(model.graph_traverse(from: b, direction: :in)).to contain_exactly(a)
+      expect(model.graph_traverse(from: b)).to contain_exactly(a, c)
+    end
+
+    it "rejects an unknown direction before querying" do
+      db.create_collection(name, engine: :document_strict, columns: ["id TEXT PRIMARY KEY"])
+      model = Sequel::Model(db[name.to_sym])
+      model.plugin :nodedb_graph
+
+      allow(db).to receive(:execute).and_call_original
+      expect { model.graph_traverse(from: "x", direction: :sideways) }
+        .to raise_error(ArgumentError, /direction/)
+      expect(db).not_to have_received(:execute)
+    end
   end
 
   describe "nodedb_kv" do
