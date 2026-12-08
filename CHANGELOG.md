@@ -11,6 +11,14 @@ deprecation. Bump `N` in `0.1.0.alpha.N` for any user-visible change.
 This gem is a **stub**. New NodeDB features land first in
 `activerecord-nodedb-adapter` and mirror here.
 
+## [Unreleased]
+
+### Changed
+
+- Requires `nodedb-ruby >= 0.1.0.alpha.13`. On alpha.12,
+  `search_vector` with `filter:` fails with a parse error. alpha.13 emits
+  `SELECT * ... WHERE (<filter>) ORDER BY vector_distance(...) LIMIT k`.
+
 ## [0.1.0.alpha.9] — 2026-12-07
 
 Tracks NodeDB upstream 0.7.0-dev at `c8d9071f0`. Requires
