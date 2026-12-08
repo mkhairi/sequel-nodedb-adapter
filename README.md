@@ -50,7 +50,7 @@ type mapping, and SQL building.
 
 - Ruby 3.2+
 - `sequel` >= 5.0
-- `nodedb-ruby` >= 0.1.0.alpha.12
+- `nodedb-ruby` >= 0.1.0.alpha.13
 - **NodeDB 0.7.0-dev or newer**, pgwire on `localhost:6432` by default.
   Verified against upstream `main` at `c8d9071f0`. Earlier builds are
   untested. A pre-0.4 data directory makes the daemon panic at boot, so

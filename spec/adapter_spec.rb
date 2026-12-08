@@ -133,6 +133,17 @@ RSpec.describe "Sequel NodeDB adapter", :integration do
       expect(hits.first["distance"]).to be_within(0.01).of(0.0)
     end
 
+    it "search_vector with a filter returns only matching rows" do
+      db.create_collection(name)
+      db.create_vector_index("idx_#{name}_emb", on: name, column: :embedding, metric: :cosine, dim: 3)
+      db.execute("INSERT INTO #{name} (id, title, embedding) VALUES ('a1', 'x', ARRAY[0.1, 0.2, 0.3])")
+      db.execute("INSERT INTO #{name} (id, title, embedding) VALUES ('a2', 'y', ARRAY[0.4, 0.5, 0.6])")
+
+      hits = db.search_vector(name, :embedding, [0.1, 0.2, 0.3], limit: 1, filter: "title = 'y'")
+      expect(hits.map { |h| h["id"] }).to eq(["a2"])
+      expect(hits.first).to include("surrogate" => a_kind_of(Integer), "distance" => a_kind_of(Float))
+    end
+
     it "graph_stats returns scoped counters" do
       db.create_collection(name, engine: :document_strict, columns: ["id TEXT PRIMARY KEY"])
       db.execute("INSERT INTO #{name} (id) VALUES ('a'), ('b')")
