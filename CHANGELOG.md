@@ -15,6 +15,7 @@ This gem is a **stub**. New NodeDB features land first in
 
 ### Changed
 
+- Requires Ruby 4.0 or later. Breaking: Bundler refuses the gem on Ruby 3.x.
 - Requires `nodedb-ruby >= 0.1.0.alpha.13`. On alpha.12,
   `search_vector` with `filter:` fails with a parse error. alpha.13 emits
   `SELECT * ... WHERE (<filter>) ORDER BY vector_distance(...) LIMIT k`.

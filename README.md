@@ -48,7 +48,7 @@ type mapping, and SQL building.
 
 ## Requirements
 
-- Ruby 3.2+
+- Ruby 4.0+
 - `sequel` >= 5.0
 - `nodedb-ruby` >= 0.1.0.alpha.13
 - **NodeDB 0.7.0-dev or newer**, pgwire on `localhost:6432` by default.
