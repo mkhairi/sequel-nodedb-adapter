@@ -139,8 +139,7 @@ Result values on plain single-table selects are cast from the DESCRIBE
 schema: integer/float/decimal/boolean/timestamp/date/json columns come
 back as Ruby values, and `VECTOR(n)` columns as float arrays. Joins, raw-SQL
 datasets (`DB["SELECT ..."]`), and computed aliases pass through as
-strings. Keep identifiers unqualified — the adapter emits bare names
-by design.
+strings. The adapter emits bare names.
 
 `Sequel::Model` writes work: `save` and `destroy` check the affected-row
 count NodeDB reports. NodeDB returns no generated id, so a model sets its

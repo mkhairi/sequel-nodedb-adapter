@@ -75,8 +75,7 @@ RSpec.describe "Sequel NodeDB adapter", :integration do
         "id TEXT PRIMARY KEY", "label TEXT", "score FLOAT", "n INTEGER",
         "ok BOOLEAN", "at TIMESTAMP", "emb VECTOR(3)"
       ])
-      # emb uses the JSON-string vector literal: ARRAY[...] fails with
-      # "expected VECTOR(3), got 0 elements" on document_strict upstream.
+      # emb uses the JSON-string vector literal.
       db.execute(
         "INSERT INTO #{name} (id, label, score, n, ok, at, emb) VALUES " \
         "('a', 'x', 7.5, 3, true, '2026-01-02 03:04:05', '[0.1, 0.2, 0.3]')"
@@ -143,7 +142,7 @@ RSpec.describe "Sequel NodeDB adapter", :integration do
       expect(hits.map { |h| h["id"] }).to eq(%w[a2 a1])
     end
 
-    # An index on no column is ignored here, and SEARCH returns L2 distances.
+    # An index on no column is ignored here, and SEARCH returns squared L2.
     it "create_vector_index applies the metric when a collection has two vector columns" do
       db.create_collection(name, engine: :document_strict,
         columns: ["id TEXT PRIMARY KEY", "title_vec VECTOR(2)", "body_vec VECTOR(2)"])

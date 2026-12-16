@@ -21,7 +21,7 @@ This gem is a **stub**. New NodeDB features land first in
   - Schemaless collection: `search_vector` failed with `vector index ...
     does not exist`.
   - Two or more declared `VECTOR` columns: `search_vector` ignored `metric:`
-    and returned L2 distances.
+    and returned squared L2 distances.
 
   Drop such an index and create it again.
 
