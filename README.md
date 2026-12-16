@@ -2,8 +2,8 @@
 
 > ## ⚠️ ALPHA — DO NOT USE IN PRODUCTION
 >
-> Version: **`0.1.0.alpha.9`**. Requires NodeDB **0.7.0-dev or newer**
-> (verified against upstream `main` at `c8d9071f0`).
+> Version: **`0.1.0.alpha.9`**. Requires NodeDB **0.7.1**,
+> upstream `main` at `7e636b3ff` or newer.
 >
 > This adapter is **experimental, incomplete, and unaudited**. It has
 > **never been used or tested in any production environment**. Core
@@ -39,22 +39,22 @@ type mapping, and SQL building.
 | ----------------- | ----- |
 | Adapter scheme    | Working — registered as `:nodedb` |
 | Connection        | Working — delegates to `NodeDB::Connection` |
-| Schema parsing    | Working — `DESCRIBE`-based, hides `__` internals, dedupes the duplicate `id` row |
+| Schema parsing    | Working — `DESCRIBE`-based, hides `__` internals |
 | Dataset           | Working — insert / select / where / count / update / delete round-trip; bare unqualified identifiers emitted (NodeDB requirement) |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 34 examples, 0 failures, against a live daemon |
-| NodeDB versions   | **0.7.0-dev+** (latest retest 2026-12-07 against `main` at `c8d9071f0`) |
+| Test suite        | `bundle exec rspec` — 37 examples, 0 failures, against a live daemon |
+| NodeDB versions   | **0.7.1**, `main` at `7e636b3ff` or newer (latest retest 2026-12-16) |
 | Stability         | **Experimental.** Use the AR adapter for production-shaped work today. |
 
 ## Requirements
 
 - Ruby 4.0+
 - `sequel` >= 5.0
-- `nodedb-ruby` >= 0.1.0.alpha.13
-- **NodeDB 0.7.0-dev or newer**, pgwire on `localhost:6432` by default.
-  Verified against upstream `main` at `c8d9071f0`. Earlier builds are
-  untested. A pre-0.4 data directory makes the daemon panic at boot, so
-  start fresh.
+- `nodedb-ruby` >= 0.1.0.alpha.17
+- **NodeDB 0.7.1**, upstream `main` at `7e636b3ff` or newer, pgwire on
+  `localhost:6432` by default. Until NodeDB 1.0, this gem supports only
+  the latest NodeDB build. NodeDB can change its on-disk format between
+  builds, so start with a fresh data directory.
 
 ## Installation
 
@@ -269,7 +269,7 @@ command tags — the statements succeed.
 - [x] `disconnect_connection`
 - [x] `execute(sql)` with `PG::Error` -> `NodeDB::QueryError` translation, yields results to blocks
 - [x] Dataset class wiring (`dataset_class_default`) — CRUD round-trips
-- [x] `schema_parse_table` using NodeDB's `DESCRIBE` (dedupes the duplicate `id` row)
+- [x] `schema_parse_table` using NodeDB's `DESCRIBE`
 - [x] Internal-column filter (drops `__storage` etc.)
 - [x] Bare unqualified identifiers (`input_identifier` / `quoted_identifier_append`) — NodeDB stores identifiers as written and silently matches zero rows for qualified refs
 - [x] `Dataset#fetch_rows` with symbol keys + `columns` population
@@ -301,8 +301,8 @@ command tags — the statements succeed.
       crashed with NoMethodError
 - [x] Built-in migrator version tracking —
       `Sequel::Adapters::NodeDB::TimestampMigrator` (`lib/sequel/adapters/nodedb/migrator_support.rb`),
-      a subclass of Sequel's `TimestampMigrator` overriding the two
-      calls NodeDB can't serve (`table_exists?`, `Dataset#columns`).
+      a subclass of Sequel's `TimestampMigrator` that replaces its
+      `table_exists?` call.
       IntegerMigrator is not supported.
 
 ### Pending
@@ -315,7 +315,7 @@ history keeps the record). Canonical per-bug records (reproductions,
 workaround history, retests) live in the
 [AR adapter issue tracker][ar-bugs]; the user-facing summary is
 [KNOWN_ISSUES.md][ar-known]. Last retested:
-**2026-12-07** against upstream `main` at `c8d9071f0`.
+**2026-12-16** against upstream `main` at `7e636b3ff`.
 
 [ar-bugs]: https://github.com/mkhairi/activerecord-nodedb-adapter/issues?q=%22%5Bupstream%3ANodeDB%5D%22
 [ar-known]: https://github.com/mkhairi/activerecord-nodedb-adapter/blob/main/docs/KNOWN_ISSUES.md
@@ -327,21 +327,17 @@ workaround history, retests) live in the
   upcase folding). Table-qualified refs silently matched zero rows for
   most of the alpha — bare columns remain the convention here; joins
   are still untested territory.
-- **`SELECT *` on schemaless document collections returns wrapped
-  JSON.** Project explicit columns: `DB[:articles].select(:id, :title)`
-  — or use `engine: :document_strict`.
+- **Undeclared fields of a schemaless collection come back as Strings.**
+  DESCRIBE does not list them, so there is no type to cast to. Use
+  `engine: :document_strict` for typed columns.
 - **No prepared statements.** Sequel's default path is fine here —
   `Database#execute` uses simple-query `conn.exec` directly.
 - **Migrator version tracking is TimestampMigrator-only.**
   `Sequel::Migrator.run` (the stock entry point) always builds a
   `Sequel::TimestampMigrator`, which can't talk to NodeDB: its
-  `schema_dataset` calls `Database#table_exists?` (which relies on
-  NodeDB raising `Sequel::DatabaseError` for a missing table — it
-  raises `NodeDB::QueryError` instead) and `Dataset#columns` (which
-  runs `SELECT * FROM <table> LIMIT 0` — NodeDB collapses *any*
-  zero-row `SELECT *`'s column descriptor to a single placeholder
-  field named `"result"`, so a freshly created, still-empty ledger
-  never reports its real column). Use
+  `schema_dataset` calls `Database#table_exists?`, which expects a
+  `Sequel::DatabaseError` for a missing table. This adapter raises
+  `NodeDB::QueryError` instead. Use
   `Sequel::Adapters::NodeDB::TimestampMigrator.run` instead (see
   Migrator version tracking above). IntegerMigrator is unsupported.
 - **Engine surfaces via model plugins or raw SQL.** Prefer the
