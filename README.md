@@ -2,7 +2,7 @@
 
 > ## ⚠️ ALPHA — DO NOT USE IN PRODUCTION
 >
-> Version: **`0.1.0.alpha.9`**. Requires NodeDB **0.7.1**,
+> Version: **`0.1.0.alpha.10`**. Requires NodeDB **0.7.1**,
 > upstream `main` at `7e636b3ff` or newer.
 >
 > This adapter is **experimental, incomplete, and unaudited**. It has

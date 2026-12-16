@@ -13,6 +13,12 @@ This gem is a **stub**. New NodeDB features land first in
 
 ## [Unreleased]
 
+## [0.1.0.alpha.10] — 2026-12-16
+
+Tracks NodeDB upstream 0.7.1 at `7e636b3ff`. Requires NodeDB upstream
+`main` at `7e636b3ff` or newer, `nodedb-ruby >= 0.1.0.alpha.17` and Ruby
+4.0 or later.
+
 ### Changed
 
 - Requires Ruby 4.0 or later. Breaking: Bundler refuses the gem on Ruby 3.x.
