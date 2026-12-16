@@ -16,9 +16,22 @@ This gem is a **stub**. New NodeDB features land first in
 ### Changed
 
 - Requires Ruby 4.0 or later. Breaking: Bundler refuses the gem on Ruby 3.x.
-- Requires `nodedb-ruby >= 0.1.0.alpha.13`. On alpha.12,
-  `search_vector` with `filter:` fails with a parse error. alpha.13 emits
-  `SELECT * ... WHERE (<filter>) ORDER BY vector_distance(...) LIMIT k`.
+- Requires NodeDB upstream `main` at `7e636b3ff` (0.7.1) or newer. Until
+  NodeDB 1.0, this gem supports only the latest NodeDB build.
+- Requires `nodedb-ruby >= 0.1.0.alpha.17`. The entries marked (floor) come
+  from it.
+- `create_collection` with `engine: :fts` fails. Breaking: NodeDB has no
+  `fts` engine. Use `engine: :document_strict` and
+  `CREATE FULLTEXT INDEX`. (floor)
+
+### Fixed
+
+- `search_vector` with `filter:` works. Before, it failed with a parse
+  error. (floor)
+- `search_vector` with `filter:` returns the distance on a schemaless
+  collection with no vector index. (floor)
+- `schema` types a column whose DESCRIBE type carries constraints, such as
+  `TIMESTAMP NOT NULL`. Before, it resolved to text. (floor)
 
 ## [0.1.0.alpha.9] — 2026-12-07
 

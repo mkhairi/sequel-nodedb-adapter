@@ -79,8 +79,8 @@ module Sequel
           execute(sql, opts).cmd_tuples
         end
 
-        # NodeDB sends no RETURNING payload and has no sequences, so there is
-        # no generated id to return. Models set their primary key client-side.
+        # The INSERT asks for no RETURNING, so there is no generated id to
+        # return. Models set their primary key client-side.
         def execute_insert(sql, opts = OPTS)
           execute(sql, opts)
           nil
@@ -94,9 +94,8 @@ module Sequel
         end
 
         # NodeDB uses DESCRIBE instead of information_schema.columns.
-        # NodeDB::Schema.normalize handles the DESCRIBE quirks in one
-        # place (duplicate primary-key rows, `__` internals) and keeps
-        # the raw type as `:nodedb_type` for casts TypeMap has no pg
+        # NodeDB::Schema.normalize hides the internal rows and keeps the
+        # raw type as `:nodedb_type` for casts TypeMap has no pg
         # equivalent for (VECTOR(n)).
         def schema_parse_table(table_name, _opts = {})
           rows = execute(::NodeDB::SQL::Collection.describe(table_name.to_s)).to_a
@@ -110,9 +109,9 @@ module Sequel
 
         # ---- Result typecasting -------------------------------------
         #
-        # NodeDB's pgwire declares every result column as text (OID 25),
-        # so driver-level conversion is impossible; cast from the DESCRIBE
-        # schema instead. Returns { column_sym => proc } for one table.
+        # The pg connection has no type map, so every value arrives as a
+        # String. Cast from the DESCRIBE schema, which also types vectors.
+        # Returns { column_sym => proc } for one table.
         SCALAR_CASTS = {
           integer: ->(db, v) { v.to_i },
           float: ->(db, v) { v.to_f },
@@ -206,8 +205,7 @@ module Sequel
         # Nearest-neighbour search. Returns Array of
         # { "id" => ..., "surrogate" => ..., "distance" => ... } hashes.
         # SEARCH projects id/_surrogate/distance as real result columns;
-        # `id` is only the document id on vector-engine collections (a
-        # result ordinal on document collections with a vector index).
+        # `id` is the document id.
         def search_vector(table, column, embedding, limit: 10, filter: nil)
           result = execute(::NodeDB::SQL::Vector.search(
             table: table.to_s, column: column.to_s,
