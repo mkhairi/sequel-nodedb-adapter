@@ -40,9 +40,9 @@ type mapping, and SQL building.
 | Adapter scheme    | Working — registered as `:nodedb` |
 | Connection        | Working — delegates to `NodeDB::Connection` |
 | Schema parsing    | Working — `DESCRIBE`-based, hides `__` internals |
-| Dataset           | Working — insert / select / where / count / update / delete round-trip; bare unqualified identifiers emitted (NodeDB requirement) |
+| Dataset           | Working — insert / select / where / count / update / delete round-trip; bare unqualified identifiers emitted |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 37 examples, 0 failures, against a live daemon |
+| Test suite        | `bundle exec rspec` — 39 examples, 0 failures, against a live daemon |
 | NodeDB versions   | **0.7.1**, `main` at `7e636b3ff` or newer (latest retest 2026-12-16) |
 | Stability         | **Experimental.** Use the AR adapter for production-shaped work today. |
 
@@ -136,12 +136,10 @@ DB[:items].where(id: "a").delete                  # autocommit — clean path
 ```
 
 Result values on plain single-table selects are cast from the DESCRIBE
-schema (NodeDB's wire declares every column as text): integer/float/
-decimal/boolean/timestamp/date/json columns come back as Ruby values,
-and `VECTOR(n)` columns come back as float arrays. Joins, raw-SQL
+schema: integer/float/decimal/boolean/timestamp/date/json columns come
+back as Ruby values, and `VECTOR(n)` columns as float arrays. Joins, raw-SQL
 datasets (`DB["SELECT ..."]`), and computed aliases pass through as
-strings. Keep identifiers unqualified — the adapter emits bare names
-by design.
+strings. The adapter emits bare names.
 
 `Sequel::Model` writes work: `save` and `destroy` check the affected-row
 count NodeDB reports. NodeDB returns no generated id, so a model sets its
@@ -164,7 +162,7 @@ DB.create_collection(:metrics, engine: :timeseries,
   engine_options: { retention: "7d" })
 DB.create_collection(:audit, engine: :document_strict,
   columns: ["id TEXT PRIMARY KEY", "actor TEXT"],
-  bitemporal: true)                                   # emits ENGINE = suffix
+  bitemporal: true)                                   # WITH (..., bitemporal=true)
 
 DB.create_vector_index(:idx_articles_emb,
   on: :articles, column: :embedding, metric: :cosine, dim: 384)
@@ -271,7 +269,7 @@ command tags — the statements succeed.
 - [x] Dataset class wiring (`dataset_class_default`) — CRUD round-trips
 - [x] `schema_parse_table` using NodeDB's `DESCRIBE`
 - [x] Internal-column filter (drops `__storage` etc.)
-- [x] Bare unqualified identifiers (`input_identifier` / `quoted_identifier_append`) — NodeDB stores identifiers as written and silently matches zero rows for qualified refs
+- [x] Bare unqualified identifiers (`input_identifier` / `quoted_identifier_append`) — NodeDB folds a bare name to lower case
 - [x] `Dataset#fetch_rows` with symbol keys + `columns` population
 
 - [x] NodeDB DDL helpers on `Database`: `create_collection` (engines,
@@ -322,11 +320,9 @@ workaround history, retests) live in the
 
 ### Sequel-side conventions
 
-- **Identifiers are emitted bare and unqualified.** NodeDB stores
-  identifiers as written (the adapter disables Sequel's SQL-standard
-  upcase folding). Table-qualified refs silently matched zero rows for
-  most of the alpha — bare columns remain the convention here; joins
-  are still untested territory.
+- **Identifiers are emitted bare and unqualified.** NodeDB folds a bare
+  name to lower case. The adapter does not find a collection created with
+  a quoted name that has upper-case letters. Joins are untested.
 - **Undeclared fields of a schemaless collection come back as Strings.**
   DESCRIBE does not list them, so there is no type to cast to. Use
   `engine: :document_strict` for typed columns.

@@ -16,7 +16,7 @@ RSpec.describe "Sequel NodeDB adapter", :integration do
     expect(db["SELECT 1+1 AS r"].first).to eq(r: "2")
   end
 
-  it "emits bare unqualified identifiers (NodeDB requirement)" do
+  it "emits bare unqualified identifiers" do
     sql = db[:tbl].select(:id).where(name: "x").sql
     expect(sql).to eq("SELECT id FROM tbl WHERE (name = 'x')")
   end
@@ -62,10 +62,10 @@ RSpec.describe "Sequel NodeDB adapter", :integration do
       expect(model["c"].label).to eq("gamma")
     end
 
-    it "parses the schema via DESCRIBE without duplicate id rows" do
+    it "parses the schema via DESCRIBE" do
       schema = db.schema(name.to_sym)
       expect(schema.map(&:first)).to eq(%i[id label score])
-      expect(schema.first.last[:primary_key]).to be(true) # from the PRIMARY KEY dup row
+      expect(schema.first.last[:primary_key]).to be(true) # from PRIMARY KEY in the DESCRIBE type
     end
   end
 
@@ -75,8 +75,7 @@ RSpec.describe "Sequel NodeDB adapter", :integration do
         "id TEXT PRIMARY KEY", "label TEXT", "score FLOAT", "n INTEGER",
         "ok BOOLEAN", "at TIMESTAMP", "emb VECTOR(3)"
       ])
-      # emb uses the JSON-string vector literal: ARRAY[...] fails with
-      # "expected VECTOR(3), got 0 elements" on document_strict upstream.
+      # emb uses the JSON-string vector literal.
       db.execute(
         "INSERT INTO #{name} (id, label, score, n, ok, at, emb) VALUES " \
         "('a', 'x', 7.5, 3, true, '2026-01-02 03:04:05', '[0.1, 0.2, 0.3]')"
@@ -131,6 +130,26 @@ RSpec.describe "Sequel NodeDB adapter", :integration do
       hits = db.search_vector(name, :embedding, [0.1, 0.2, 0.3], limit: 1)
       expect(hits.first).to include("id", "surrogate", "distance")
       expect(hits.first["distance"]).to be_within(0.01).of(0.0)
+    end
+
+    it "create_vector_index binds the index to the named column" do
+      db.create_collection(name)
+      db.create_vector_index("idx_#{name}_sig", on: name, column: :signature, metric: :l2, dim: 2)
+      db.execute("INSERT INTO #{name} (id, signature) VALUES ('a1', ARRAY[1.0, 0.0])")
+      db.execute("INSERT INTO #{name} (id, signature) VALUES ('a2', ARRAY[0.0, 1.0])")
+
+      hits = db.search_vector(name, :signature, [0.0, 1.0], limit: 2)
+      expect(hits.map { |h| h["id"] }).to eq(%w[a2 a1])
+    end
+
+    # An index on no column is ignored here, and SEARCH returns squared L2.
+    it "create_vector_index applies the metric when a collection has two vector columns" do
+      db.create_collection(name, engine: :document_strict,
+        columns: ["id TEXT PRIMARY KEY", "title_vec VECTOR(2)", "body_vec VECTOR(2)"])
+      db.create_vector_index("idx_#{name}_body", on: name, column: :body_vec, metric: :cosine, dim: 2)
+      db.execute("INSERT INTO #{name} (id, title_vec, body_vec) VALUES ('a1', ARRAY[0.0, 1.0], ARRAY[3.0, 0.0])")
+
+      expect(db.search_vector(name, :body_vec, [1.0, 0.0], limit: 1).first["distance"]).to be_within(0.01).of(0.0)
     end
 
     it "search_vector with a filter returns only matching rows" do

@@ -13,6 +13,18 @@ This gem is a **stub**. New NodeDB features land first in
 
 ## [Unreleased]
 
+### Fixed
+
+- `create_vector_index` indexes the column in `column:`. Before, it left the
+  column out of the SQL. NodeDB then indexed `embedding`, or the only
+  declared `VECTOR` column. For another column, the result was one of these:
+  - Schemaless collection: `search_vector` failed with `vector index ...
+    does not exist`.
+  - Two or more declared `VECTOR` columns: `search_vector` ignored `metric:`
+    and returned squared L2 distances.
+
+  Drop such an index and create it again.
+
 ## [0.1.0.alpha.10] — 2026-12-16
 
 Tracks NodeDB upstream 0.7.1 at `7e636b3ff`. Requires NodeDB upstream
