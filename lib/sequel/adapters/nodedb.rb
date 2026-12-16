@@ -296,9 +296,7 @@ module Sequel
           self
         end
 
-        # NodeDB stores identifiers as written — the base Dataset's
-        # SQL-standard :upcase folding would turn every query into
-        # SELECT ID FROM TBL and match nothing.
+        # Keep names as written. The base Dataset folds them to upper case.
         def input_identifier(v)
           v.to_s
         end
