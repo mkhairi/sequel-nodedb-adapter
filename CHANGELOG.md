@@ -13,6 +13,13 @@ This gem is a **stub**. New NodeDB features land first in
 
 ## [Unreleased]
 
+### Fixed
+
+- `create_vector_index` indexes the column in `column:`. Before, it left the
+  column out of the SQL, and `search_vector` failed with `vector index ...
+  does not exist` on a column not named `embedding`. Drop and create again an
+  index made for another column.
+
 ## [0.1.0.alpha.10] — 2026-12-16
 
 Tracks NodeDB upstream 0.7.1 at `7e636b3ff`. Requires NodeDB upstream

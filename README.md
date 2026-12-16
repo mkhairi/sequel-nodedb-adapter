@@ -42,7 +42,7 @@ type mapping, and SQL building.
 | Schema parsing    | Working — `DESCRIBE`-based, hides `__` internals |
 | Dataset           | Working — insert / select / where / count / update / delete round-trip; bare unqualified identifiers emitted (NodeDB requirement) |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 37 examples, 0 failures, against a live daemon |
+| Test suite        | `bundle exec rspec` — 38 examples, 0 failures, against a live daemon |
 | NodeDB versions   | **0.7.1**, `main` at `7e636b3ff` or newer (latest retest 2026-12-16) |
 | Stability         | **Experimental.** Use the AR adapter for production-shaped work today. |
 

@@ -133,6 +133,16 @@ RSpec.describe "Sequel NodeDB adapter", :integration do
       expect(hits.first["distance"]).to be_within(0.01).of(0.0)
     end
 
+    it "create_vector_index binds the index to the named column" do
+      db.create_collection(name)
+      db.create_vector_index("idx_#{name}_sig", on: name, column: :signature, metric: :l2, dim: 2)
+      db.execute("INSERT INTO #{name} (id, signature) VALUES ('a1', ARRAY[1.0, 0.0])")
+      db.execute("INSERT INTO #{name} (id, signature) VALUES ('a2', ARRAY[0.0, 1.0])")
+
+      hits = db.search_vector(name, :signature, [0.0, 1.0], limit: 2)
+      expect(hits.map { |h| h["id"] }).to eq(%w[a2 a1])
+    end
+
     it "search_vector with a filter returns only matching rows" do
       db.create_collection(name)
       db.create_vector_index("idx_#{name}_emb", on: name, column: :embedding, metric: :cosine, dim: 3)

@@ -190,7 +190,7 @@ module Sequel
         end
 
         def create_vector_index(index_name, on:, column:, dim:, metric: :cosine)
-          execute("CREATE VECTOR INDEX #{index_name} ON #{on} " \
+          execute("CREATE VECTOR INDEX #{index_name} ON #{on} (#{column}) " \
                   "METRIC #{metric.to_s.upcase} DIM #{dim.to_i}")
         end
 
