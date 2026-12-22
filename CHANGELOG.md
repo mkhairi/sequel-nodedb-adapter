@@ -20,13 +20,13 @@ This gem is a **stub**. New NodeDB features land first in
 - Timestamps are stored and read as UTC. Before, they were stored as the local
   wall time of the writing process. Old rows read back shifted by that offset.
   Run the step under "Stored timestamps" once.
-- A timestamp reads back as a UTC `Time`, not a local one.
+- A timestamp reads back as a `Time` at offset zero, not a local one.
 - Errors are `Sequel::DatabaseError` subclasses. A lost connection raises
   `Sequel::DatabaseDisconnectError`. `rescue NodeDB::QueryError` no longer
   matches.
 - `Database#execute` without a block returns the affected row count, not a
   `PG::Result`. So do the DDL helpers, `graph_insert_edge` and
-  `graph_delete_edge`.
+  `graph_delete_edge`, and `kv_delete`.
 - Raw SQL, join and computed values are typed by the wire. `SELECT 1+1` gives
   `2`, not `"2"`.
 - `multi_insert` and `import` send one `INSERT` with a `VALUES` list, not one
@@ -95,6 +95,8 @@ time that a daylight saving change repeats or skips has no single answer.
 - SELECT and INSERT statements are logged.
 - `create_collection`, `drop_collection` and Sequel's schema methods clear the
   cached casts and schema.
+- A joined column, an aliased column and a CTE column are no longer cast by the
+  `FROM` table's schema. Before, a joined `TEXT` value `"3f2a-x"` read as `3`.
 - `insert`, `multi_insert`, `import`, `update`, `Sequel::Model` and `kv_set`
   write a Hash, Array or Set as JSON text. Before, `{"k" => "v"}` was stored as
   `false`, `[1]` as `1` and `[]` as NULL, without an error. Rows written that
@@ -117,6 +119,11 @@ time that a daylight saving change repeats or skips has no single answer.
   not a String or Symbol. Convert `Time`, `Date` and `BigDecimal` first.
 - `inspect` on a dataset that holds a rejected name raises.
 - `for_update` and `for_share` take no lock. `nowait` and `skip_locked` raise.
+  A `lock_style` string with `NOWAIT` or `SKIP LOCKED` does not raise.
+- A joined or aliased column is not cast from the schema, so a `VECTOR` column
+  then reads as text. An alias inside `Sequel.lit` is not detected.
+- A Hash or Array inside an SQL expression, such as `Sequel.cast({...}, :json)`,
+  is still a condition or a value list. Pass `value.to_json`.
 - A failed statement aborts its transaction. Use a savepoint to continue.
 - NodeDB stores the text of a `JSON` column on `kv` as a JSON string, so a Hash
   reads back double-encoded. Use `document_strict` or `columnar` for `JSON`

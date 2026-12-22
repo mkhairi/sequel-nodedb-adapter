@@ -38,11 +38,13 @@ module Sequel
         PG_CONNECT_OPTIONS = %i[
           sslmode sslrootcert sslcert sslkey sslcrl connect_timeout
           application_name keepalives keepalives_idle keepalives_interval
-          keepalives_count
+          keepalives_count ssl_min_protocol_version ssl_max_protocol_version
+          sslcertmode sslsni channel_binding
         ].freeze
 
-        # NodeDB has no current_setting(), so Sequel reads version 0.
-        # 90500 is the lowest version that emits ON CONFLICT.
+        # NodeDB rejects Sequel's version query, which casts current_setting().
+        # Sequel then reads version 0. 90500 is the lowest version that emits
+        # ON CONFLICT.
         def server_version(server = nil)
           90500
         end
@@ -315,8 +317,9 @@ module Sequel
           Dataset
         end
 
-        # NodeDB returns a timestamp as UTC with no offset. The cast cache is
-        # created here because a frozen Database cannot assign it later.
+        # NodeDB stores a timestamp as UTC. Its text has no offset, or +00.
+        # The cast cache is created here because a frozen Database cannot
+        # assign it later.
         def adapter_initialize
           super
           self.timezone = :utc
@@ -345,8 +348,12 @@ module Sequel
         end
 
         # A name that is not plain cannot be in a dataset, so it has no cache.
+        # NodeDB folds the name, so the lower-case name can be cached too.
         def forget_schema(name)
-          remove_cached_schema(name.to_s) if Dataset::PLAIN_IDENTIFIER.match?(name.to_s)
+          name = name.to_s
+          return unless Dataset::PLAIN_IDENTIFIER.match?(name)
+
+          [name, name.downcase].uniq.each { |n| remove_cached_schema(n) }
         end
       end
 
@@ -443,14 +450,20 @@ module Sequel
           sql << "'" << v.gsub("'", "''") << "'"
         end
 
-        # Casting applies only to plain single-table datasets; joins,
-        # raw-SQL datasets, and computed aliases pass values through
-        # unchanged.
+        # The FROM table's schema types a result column only when the column is
+        # from that table. A join, or a CTE with the table's name, gets no
+        # casts. An aliased column gets none. An alias inside Sequel.lit is not
+        # detected. with_sql keeps the casts: Model[pk] uses it.
         def result_typecast_procs
           from = @opts[:from]
           return {} unless from && from.length == 1 && from.first.is_a?(Symbol)
 
-          db.typecast_procs(from.first)
+          table = from.first
+          return {} if @opts[:join] || @opts[:with]&.any? { |cte| quote_identifier(cte[:name]).casecmp?(table.to_s) }
+
+          aliases = [*@opts[:select], *@opts[:returning]].grep(Sequel::SQL::AliasedExpression)
+            .map { |e| quote_identifier(e.alias) }
+          db.typecast_procs(table).reject { |column, _| aliases.any? { |a| a.casecmp?(column.to_s) } }
         end
       end
     end

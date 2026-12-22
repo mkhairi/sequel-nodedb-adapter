@@ -27,7 +27,7 @@ RSpec.describe "postgres base classes (no daemon)" do
       captured.last
     end
 
-    # Reads the options without a connection: a missed stub would otherwise
+    # Reads the options without a connection, so that no missed stub can
     # reach a daemon on the default port.
     it "defaults to localhost and port 6432" do
       [{adapter: :nodedb, database: "d"}, "nodedb:///d"].each do |target|
@@ -44,6 +44,17 @@ RSpec.describe "postgres base classes (no daemon)" do
       keys = Sequel::Adapters::NodeDB::Database::PG_CONNECT_OPTIONS
       opts = keys.to_h { |k| [k, "v_#{k}"] }
       expect(params_for({adapter: :nodedb, port: 1, **opts})).to include(opts)
+    end
+
+    it "forwards the TLS protocol and channel binding options" do
+      opts = %i[ssl_min_protocol_version ssl_max_protocol_version sslcertmode sslsni channel_binding]
+        .to_h { |k| [k, "v_#{k}"] }
+      expect(params_for({adapter: :nodedb, port: 1, **opts})).to include(opts)
+    end
+
+    # Database#inspect can print it.
+    it "does not forward sslpassword" do
+      expect(params_for({adapter: :nodedb, port: 1, sslpassword: "dummy"})).not_to have_key(:sslpassword)
     end
 
     it "keeps unknown keys away from libpq" do

@@ -32,6 +32,15 @@ RSpec.describe "Sequel NodeDB on the postgres base classes", :integration do
 
   def model_on(dataset) = Class.new(Sequel::Model(dataset)).tap(&:unrestrict_primary_key)
 
+  # Time.local follows ENV["TZ"]. A UTC process would hide an offset.
+  def in_zone(zone = "Etc/GMT-8")
+    was = ENV["TZ"]
+    ENV["TZ"] = zone
+    yield
+  ensure
+    ENV["TZ"] = was
+  end
+
   def break_socket(database)
     database.synchronize do |conn|
       socket = Socket.for_fd(conn.socket)
@@ -161,7 +170,7 @@ RSpec.describe "Sequel NodeDB on the postgres base classes", :integration do
     end
 
     it "stores a local Time as UTC and reads the same instant back" do
-      ds.insert(id: "a", at: instant.getlocal)
+      ds.insert(id: "a", at: instant.getlocal("+08:00"))
       expect(raw("SELECT at FROM #{name}").first["at"]).to eq("2026-01-02 03:04:05.123456")
       got = ds.get(:at)
       expect(got.to_r).to eq(instant.to_r)
@@ -175,35 +184,49 @@ RSpec.describe "Sequel NodeDB on the postgres base classes", :integration do
     end
 
     it "filters by a local Time, literal and bound" do
-      ds.insert(id: "a", at: instant.getlocal)
-      expect(ds.where(at: instant.getlocal).select_map(:id)).to eq(["a"])
-      expect(ds.where(at: :$at).call(:select, at: instant.getlocal).map { |r| r[:id] }).to eq(["a"])
+      ds.insert(id: "a", at: instant.getlocal("+08:00"))
+      expect(ds.where(at: instant.getlocal("+08:00")).select_map(:id)).to eq(["a"])
+      expect(ds.where(at: :$at).call(:select, at: instant.getlocal("+08:00")).map { |r| r[:id] }).to eq(["a"])
     end
 
     it "binds a Time and a DateTime" do
-      ds.call(:insert, {i: "a", at: instant.getlocal}, id: :$i, at: :$at)
+      ds.call(:insert, {i: "a", at: instant.getlocal("+08:00")}, id: :$i, at: :$at)
       ds.call(:insert, {i: "b", at: DateTime.new(2026, 1, 2, 11, 4, 5, "+08:00")}, id: :$i, at: :$at)
       expect(ds.order(:id).select_map(:at).map(&:to_i)).to eq([instant.to_i, instant.to_i])
     end
 
     it "saves a Model timestamp assigned as a local String" do
-      model = model_on(ds)
-      model.create(id: "a", at: instant.getlocal.strftime("%Y-%m-%d %H:%M:%S"))
-      expect(model["a"].at.to_i).to eq(instant.to_i)
+      in_zone do
+        model = model_on(ds)
+        model.create(id: "a", at: instant.getlocal.strftime("%Y-%m-%d %H:%M:%S"))
+        expect(model["a"].at.to_i).to eq(instant.to_i)
+      end
+    end
+
+    # The README tells users to keep :utc for this reason.
+    it "reads a TIMESTAMP back shifted when the Database timezone is :local" do
+      in_zone do
+        local = solo_db
+        local.timezone = :local
+        local[name.to_sym].insert(id: "a", at: instant)
+        expect(local[name.to_sym].get(:at).to_i).to eq(instant.to_i - (8 * 3600))
+      end
     end
 
     # The CHANGELOG gives this script for rows that the old adapter wrote.
     it "repairs rows that hold local wall time" do
-      wall = instant.getlocal.strftime("%Y-%m-%d %H:%M:%S.%6N")
-      db.run("INSERT INTO #{name} (id, at) VALUES ('a', '#{wall}')")
-      events = solo_db
+      in_zone do
+        wall = instant.getlocal.strftime("%Y-%m-%d %H:%M:%S.%6N")
+        db.run("INSERT INTO #{name} (id, at) VALUES ('a', '#{wall}')")
+        events = solo_db
 
-      events.timezone = :local
-      rows = events[name.to_sym].select(:id, :at).all
-      events.timezone = :utc
-      rows.each { |r| events[name.to_sym].where(id: r[:id]).update(at: r[:at]) }
+        events.timezone = :local
+        rows = events[name.to_sym].select(:id, :at).all
+        events.timezone = :utc
+        rows.each { |r| events[name.to_sym].where(id: r[:id]).update(at: r[:at]) }
 
-      expect(ds.get(:at).to_r).to eq(instant.to_r)
+        expect(ds.get(:at).to_r).to eq(instant.to_r)
+      end
     end
 
     context "with a TIMESTAMPTZ column" do
@@ -211,16 +234,18 @@ RSpec.describe "Sequel NodeDB on the postgres base classes", :integration do
 
       # The stored value carries +00, so the TIMESTAMP script cannot move it.
       it "repairs rows that hold local wall time" do
-        wall = instant.getlocal.strftime("%Y-%m-%d %H:%M:%S.%6N")
-        db.run("INSERT INTO #{name} (id, at) VALUES ('a', '#{wall}')")
+        in_zone do
+          wall = instant.getlocal.strftime("%Y-%m-%d %H:%M:%S.%6N")
+          db.run("INSERT INTO #{name} (id, at) VALUES ('a', '#{wall}')")
 
-        rows = ds.exclude(at: nil).select(:id, :at).all
-        rows.each do |r|
-          t = r[:at]
-          ds.where(id: r[:id]).update(at: Time.local(t.year, t.month, t.day, t.hour, t.min, t.sec, t.usec))
+          rows = ds.exclude(at: nil).select(:id, :at).all
+          rows.each do |r|
+            t = r[:at]
+            ds.where(id: r[:id]).update(at: Time.local(t.year, t.month, t.day, t.hour, t.min, t.sec, t.usec))
+          end
+
+          expect(ds.get(:at).to_r).to eq(instant.to_r)
         end
-
-        expect(ds.get(:at).to_r).to eq(instant.to_r)
       end
     end
   end
@@ -334,7 +359,62 @@ RSpec.describe "Sequel NodeDB on the postgres base classes", :integration do
     end
   end
 
+  describe "casts by the FROM table" do
+    let(:other) { :"#{name}_o" }
+
+    before do
+      make(columns: ["id TEXT PRIMARY KEY", "n INTEGER", "title TEXT", "emb VECTOR(2)"])
+      db.create_collection(other, engine: :document_strict, columns: ["id TEXT PRIMARY KEY", "n TEXT"])
+      ds.insert(id: "3f2a-x", n: 1, title: "hello", emb: [1.0, 2.0])
+      db[other].insert(id: "3f2a-x", n: "7up")
+    end
+
+    after { db.drop_collection(other, if_exists: true) }
+
+    it "leaves a joined column as it arrives" do
+      joined = ds.join(other, id: :id).select_all(other)
+      expect(joined.all).to eq([{id: "3f2a-x", n: "7up"}])
+    end
+
+    it "leaves an aliased column as it arrives, in select and returning" do
+      expect(ds.select(Sequel[:title].as(:n)).all).to eq([{n: "hello"}])
+      expect(ds.select(Sequel[:title].as(:N)).all).to eq([{n: "hello"}])
+      expect(ds.returning(Sequel[:title].as(:n)).where(id: "3f2a-x").update(title: "bye")).to eq([{n: "bye"}])
+    end
+
+    it "leaves the columns of a CTE with the FROM name as they arrive" do
+      expect(ds.with(name.to_sym, db[other].select(:n)).select(:n).all).to eq([{n: "7up"}])
+    end
+
+    it "still casts a VECTOR column on a Model primary key lookup" do
+      expect(model_on(ds)["3f2a-x"].emb).to eq([1.0, 2.0])
+    end
+
+    it "reads a joined or aliased VECTOR column as text" do
+      expect(ds.join(other, id: :id).get(Sequel[name.to_sym][:emb])).to be_a(String)
+      expect(ds.get(Sequel[:emb].as(:v))).to be_a(String)
+    end
+  end
+
+  it "clears the cached schema for the folded name of a mixed-case collection" do
+    mixed = "RW_#{SecureRandom.hex(4)}"
+    folded = mixed.downcase.to_sym
+    db.create_collection(mixed, engine: :document_strict, columns: ["id TEXT PRIMARY KEY", "a TEXT"])
+    expect(db.schema(folded).map(&:first)).to eq(%i[id a])
+    db.drop_collection(mixed)
+    db.create_collection(mixed, engine: :document_strict, columns: ["id TEXT PRIMARY KEY", "b TEXT"])
+    expect(db.schema(folded).map(&:first)).to eq(%i[id b])
+  ensure
+    db.drop_collection(mixed, if_exists: true)
+  end
+
   describe "row locks" do
+    it "does not raise for NOWAIT inside a lock_style string" do
+      make
+      ds.insert(id: "a")
+      expect(ds.lock_style("FOR UPDATE NOWAIT").select_map(:id)).to eq(["a"])
+    end
+
     it "reads with a plain FOR UPDATE, which takes no lock" do
       make
       ds.insert(id: "a")

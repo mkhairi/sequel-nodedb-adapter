@@ -43,7 +43,7 @@ supplies type mapping, schema parsing and SQL builders.
 | Dataset           | Working — insert / select / where / count / update / delete round-trip; plain identifiers emitted bare, any other name raises. Hash, Array and Set values are written as JSON text |
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 114 examples, 0 failures, against a live daemon |
+| Test suite        | `bundle exec rspec` — 124 examples, 0 failures, against a live daemon |
 | NodeDB versions   | **0.7.1**, `main` at `7e636b3ff` or newer (latest retest 2026-12-16) |
 | Stability         | **Experimental.** Use the AR adapter for production-shaped work today. |
 
@@ -118,7 +118,8 @@ DB = Sequel.connect("nodedb://nodedb:#{ENV['NODEDB_PASSWORD']}@localhost:6432/my
 
 libpq options pass through from the options hash or the URL query:
 `sslmode`, `sslrootcert`, `sslcert`, `sslkey`, `sslcrl`, `connect_timeout`,
-`application_name` and the `keepalives*` settings. For example
+`application_name`, the `keepalives*` settings, `ssl_min_protocol_version`,
+`ssl_max_protocol_version`, `sslcertmode`, `sslsni` and `channel_binding`. For example
 `nodedb://nodedb:...@db.example:6432/myapp?sslmode=verify-full`. No other
 key reaches libpq. The host defaults to `localhost`, the port to 6432 and
 `connect_timeout` to 20 seconds.
@@ -141,8 +142,11 @@ DB[:items].where(id: "a").delete                  # autocommit — clean path
 Values are cast by the type that the wire reports, so raw SQL, joins and
 computed aliases return typed values too. A value that arrives as text in a
 declared column of a single-table select is cast from the DESCRIBE schema.
-This covers `VECTOR(n)` columns, which read as float arrays. `JSON` columns
-read as JSON text. The adapter emits plain names bare. Any other name raises.
+This covers `VECTOR(n)` columns, which read as float arrays. A joined or
+aliased column is not cast, so a `VECTOR` column then reads as text. An alias
+inside `Sequel.lit` is not detected, and takes the cast of a column with that
+name. `JSON` columns read as JSON text. The adapter emits plain names bare. Any
+other name raises.
 
 `insert` returns `nil`, also when bound or prepared. So does each row of
 `import(..., return: :primary_key)`. NodeDB rejects `RETURNING` inside a
@@ -157,8 +161,8 @@ explicit `id:`, or a `before_create` hook that assigns a UUID).
 ### Timestamps
 
 The adapter sets `DB.timezone = :utc`. A `Time` is stored as UTC and reads
-back in UTC. The `Sequel.*_timezone` settings stay unchanged. Set
-`DB.timezone = :local` to store local wall time.
+back in UTC. The `Sequel.*_timezone` settings stay unchanged. Keep `:utc`.
+With `DB.timezone = :local`, a `TIMESTAMP` column reads back shifted.
 
 ### Schema introspection
 
@@ -338,7 +342,8 @@ workaround history, retests) live in the
   DESCRIBE does not list them, so there is no type to cast to. Use
   `engine: :document_strict` for typed columns.
 - **No row locks.** `for_update` and `for_share` take no lock, so
-  `Model#lock!` gives no protection. `nowait` and `skip_locked` raise.
+  `Model#lock!` gives no protection. `nowait` and `skip_locked` raise. A
+  `lock_style` string with `NOWAIT` or `SKIP LOCKED` does not raise.
 - **Migrations run without a transaction.** A columnar collection created
   and written in one transaction can fail at COMMIT.
 - **Cast cache.** `create_collection`, `drop_collection` and Sequel's schema
