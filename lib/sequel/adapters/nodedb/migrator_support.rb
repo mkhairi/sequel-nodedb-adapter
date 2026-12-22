@@ -14,11 +14,9 @@ require "sequel/extensions/migration"
 module Sequel
   module Adapters
     module NodeDB
-      # Sequel::Database#table_exists? rescues Sequel::DatabaseError to report
-      # a missing table as `false`. This adapter raises NodeDB::QueryError,
-      # which is not a subclass, so the stock migrator fails when its ledger
-      # does not exist yet. TimestampMigrator#schema_dataset makes that call,
-      # so this class overrides it.
+      # The stock Sequel::TimestampMigrator can run against this adapter, but
+      # its ledger keeps the file name in `filename`. This class keeps the
+      # ledger name and column that existing databases already hold.
       #
       # Ledger shape ports the activerecord-nodedb-adapter pattern
       # (lib/active_record/connection_adapters/nodedb/schema_migration.rb):
@@ -43,9 +41,9 @@ module Sequel
           DEFAULT_TABLE
         end
 
-        # Overrides Sequel::TimestampMigrator#schema_dataset. Uses
-        # Database#collections for existence (mirrors the AR adapter) in
-        # place of db.table_exists?.
+        # Overrides Sequel::TimestampMigrator#schema_dataset to create the
+        # ledger as a document_strict collection. Uses Database#collections
+        # for existence, as the AR adapter does.
         def schema_dataset
           c = column
           ds = db.from(table)

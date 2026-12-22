@@ -21,8 +21,8 @@ a distributed multi-model database that exposes vector, graph, document,
 columnar, timeseries, spatial, KV, and FTS engines through a single
 PostgreSQL-wire binary on port 6432.
 
-Sits on top of [`nodedb-ruby`](../nodedb-ruby) for connection handling,
-type mapping, and SQL building.
+Builds on Sequel's postgres adapter. [`nodedb-ruby`](../nodedb-ruby)
+supplies type mapping, schema parsing and SQL builders.
 
 ## Companion packages
 
@@ -38,18 +38,19 @@ type mapping, and SQL building.
 | Area              | State |
 | ----------------- | ----- |
 | Adapter scheme    | Working — registered as `:nodedb` |
-| Connection        | Working — delegates to `NodeDB::Connection` |
+| Connection        | Working — Sequel's postgres adapter. A lost connection raises `Sequel::DatabaseDisconnectError` once |
 | Schema parsing    | Working — `DESCRIBE`-based, hides `__` internals |
-| Dataset           | Working — insert / select / where / count / update / delete round-trip; plain identifiers emitted bare, any other name raises. Hash and Array values are written as JSON text |
+| Dataset           | Working — insert / select / where / count / update / delete round-trip; plain identifiers emitted bare, any other name raises. Hash, Array and Set values are written as JSON text |
+| Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 53 examples, 0 failures, against a live daemon |
+| Test suite        | `bundle exec rspec` — 125 examples, 0 failures, against a live daemon |
 | NodeDB versions   | **0.7.1**, `main` at `7e636b3ff` or newer (latest retest 2026-12-16) |
 | Stability         | **Experimental.** Use the AR adapter for production-shaped work today. |
 
 ## Requirements
 
 - Ruby 4.0+
-- `sequel` >= 5.0
+- `sequel` >= 5.106, < 6
 - `nodedb-ruby` >= 0.1.0.alpha.17
 - **NodeDB 0.7.1**, upstream `main` at `7e636b3ff` or newer, pgwire on
   `localhost:6432` by default. Until NodeDB 1.0, this gem supports only
@@ -99,7 +100,7 @@ DB = Sequel.connect(
   password: ENV["NODEDB_PASSWORD"]
 )
 
-DB["SELECT 1+1 AS r"].first  # => { r: "2" }
+DB["SELECT 1+1 AS r"].first  # => { r: 2 }
 ```
 
 The database must exist before you connect. The daemon bootstraps a
@@ -117,8 +118,11 @@ DB = Sequel.connect("nodedb://nodedb:#{ENV['NODEDB_PASSWORD']}@localhost:6432/my
 
 libpq options pass through from the options hash or the URL query:
 `sslmode`, `sslrootcert`, `sslcert`, `sslkey`, `sslcrl`, `connect_timeout`,
-`application_name` and the `keepalives*` settings. For example
-`nodedb://nodedb:...@db.example:6432/myapp?sslmode=verify-full`.
+`application_name`, the `keepalives*` settings, `ssl_min_protocol_version`,
+`ssl_max_protocol_version`, `sslcertmode`, `sslsni` and `channel_binding`. For example
+`nodedb://nodedb:...@db.example:6432/myapp?sslmode=verify-full`. No other
+key reaches libpq. The host defaults to `localhost`, the port to 6432 and
+`connect_timeout` to 20 seconds.
 
 ### Dataset CRUD
 
@@ -135,16 +139,30 @@ DB[:items].where(id: "a").update(score: 9.0)
 DB[:items].where(id: "a").delete                  # autocommit — clean path
 ```
 
-Result values on plain single-table selects are cast from the DESCRIBE
-schema: integer/float/decimal/boolean/timestamp/date/json columns come
-back as Ruby values, and `VECTOR(n)` columns as float arrays. Joins, raw-SQL
-datasets (`DB["SELECT ..."]`), and computed aliases pass through as
-strings. The adapter emits plain names bare. Any other name raises.
+Values are cast by the type that the wire reports, so raw SQL, joins and
+computed aliases return typed values too. A value that arrives as text in a
+declared column of a single-table select is cast from the DESCRIBE schema.
+This covers `VECTOR(n)` columns, which read as float arrays. A joined or
+aliased column is not cast, so a `VECTOR` column then reads as text. An alias
+inside `Sequel.lit` is not detected, and takes the cast of a column with that
+name. `JSON` columns read as JSON text. The adapter emits plain names bare. Any
+other name raises.
+
+`insert` returns `nil`, also when bound or prepared. So does each row of
+`import(..., return: :primary_key)`. NodeDB rejects `RETURNING` inside a
+transaction on `kv` and `columnar`. Use `returning(...)` outside a transaction
+to get rows.
 
 `Sequel::Model` writes work: `save` and `destroy` check the affected-row
 count NodeDB reports. NodeDB returns no generated id, so a model sets its
 primary key before `create` (for example `unrestrict_primary_key` plus an
 explicit `id:`, or a `before_create` hook that assigns a UUID).
+
+### Timestamps
+
+The adapter sets `DB.timezone = :utc`. A `Time` is stored as UTC and reads
+back in UTC. The `Sequel.*_timezone` settings stay unchanged. Keep `:utc`.
+With `DB.timezone = :local`, a `TIMESTAMP` column reads back shifted.
 
 ### Schema introspection
 
@@ -187,7 +205,7 @@ Sequel::Adapters::NodeDB::TimestampMigrator.is_current?(DB, "db/migrate")
 Only the **TimestampMigrator** (filename-based versions, e.g.
 `20260711120000_create_articles.rb`) is supported — `Sequel::Migrator.run`
 itself is not, since it always instantiates the stock `Sequel::TimestampMigrator`,
-which cannot talk to NodeDB (see Known issues). IntegerMigrator
+which keeps the version in a `filename` column (see Known issues). IntegerMigrator
 (`schema_info`, single-row UPDATE) is not supported.
 
 The ledger collection defaults to `sequel_schema_migrations` (a
@@ -263,14 +281,15 @@ command tags — the statements succeed.
 
 ### Implemented
 - [x] Adapter scheme registration (`set_adapter_scheme :nodedb`)
-- [x] `Sequel::Database#connect` via `NodeDB::Connection`
-- [x] `disconnect_connection`
-- [x] `execute(sql)` with `PG::Error` -> `NodeDB::QueryError` translation, yields results to blocks
-- [x] Dataset class wiring (`dataset_class_default`) — CRUD round-trips
+- [x] Subclass of `Sequel::Postgres::Database` and `Dataset`
+- [x] Dead connections leave the pool (`Sequel::DatabaseDisconnectError`)
+- [x] `Sequel::DatabaseError` subclasses, including `UniqueConstraintViolation`
+- [x] Boolean, blob, Hash, Array and Set writes
+- [x] Savepoints, `insert_conflict`, bound variables, prepared statements
 - [x] `schema_parse_table` using NodeDB's `DESCRIBE`
 - [x] Internal-column filter (drops `__storage` etc.)
-- [x] Plain identifiers bare, any other name raises (`input_identifier` / `quoted_identifier_append`) — NodeDB folds a bare name to lower case
-- [x] `Dataset#fetch_rows` with symbol keys + `columns` population
+- [x] Plain identifiers bare, any other name raises (`quoted_identifier_append`) — NodeDB folds a bare name to lower case
+- [x] `db.primary_key` from `DESCRIBE`
 
 - [x] NodeDB DDL helpers on `Database`: `create_collection` (engines,
       `engine_options:`, `bitemporal:`), `drop_collection(if_exists:)`,
@@ -279,12 +298,10 @@ command tags — the statements succeed.
 - [x] Engine helpers on `Database`: `search_vector` (surrogate +
       distance rows), `graph_stats` (scoped + tenant-wide),
       `kv_get` / `kv_set` / `kv_delete`, `search_fts`
-- [x] Simple-query-only execution (NodeDB lacks extended-query
-      `RowDescription`; `Database#execute` uses `conn.exec` directly)
 - [x] RSpec integration suite (`spec/`, against live NodeDB,
       includes `nodedb://` URL connection-string coverage)
 - [x] CHANGELOG.md
-- [x] Schema-driven result typecasting on single-table selects
+- [x] Schema-driven casts for text values on single-table selects
       (scalars via `NodeDB::TypeMap` + Sequel's type resolution;
       `VECTOR(n)` → float arrays)
 
@@ -294,13 +311,10 @@ command tags — the statements succeed.
       `graph_stats`), `nodedb_timeseries` (`since` / `until_time` /
       `time_bucket`), `nodedb_kv` (`kv_get` / `kv_set` / `kv_delete`),
       `nodedb_fts` (`fts_column` + `Model.fts_search`)
-- [x] Transaction statements work (`DB.transaction { }`) —
-      `connection_execute_method` is `exec`; BEGIN/COMMIT previously
-      crashed with NoMethodError
 - [x] Built-in migrator version tracking —
       `Sequel::Adapters::NodeDB::TimestampMigrator` (`lib/sequel/adapters/nodedb/migrator_support.rb`),
-      a subclass of Sequel's `TimestampMigrator` that replaces its
-      `table_exists?` call.
+      a subclass of Sequel's `TimestampMigrator` that keeps the ledger in
+      the `id` column.
       IntegerMigrator is not supported.
 
 ### Pending
@@ -327,16 +341,26 @@ workaround history, retests) live in the
 - **Undeclared fields of a schemaless collection come back as Strings.**
   DESCRIBE does not list them, so there is no type to cast to. Use
   `engine: :document_strict` for typed columns.
-- **No prepared statements.** Sequel's default path is fine here —
-  `Database#execute` uses simple-query `conn.exec` directly.
-- **Migrator version tracking is TimestampMigrator-only.**
-  `Sequel::Migrator.run` (the stock entry point) always builds a
-  `Sequel::TimestampMigrator`, which can't talk to NodeDB: its
-  `schema_dataset` calls `Database#table_exists?`, which expects a
-  `Sequel::DatabaseError` for a missing table. This adapter raises
-  `NodeDB::QueryError` instead. Use
-  `Sequel::Adapters::NodeDB::TimestampMigrator.run` instead (see
-  Migrator version tracking above). IntegerMigrator is unsupported.
+- **No row locks.** `for_update` and `for_share` take no lock, so
+  `Model#lock!` gives no protection. `nowait` and `skip_locked` raise. A
+  `lock_style` string with `NOWAIT` or `SKIP LOCKED` does not raise.
+- **Migrations run without a transaction.** A columnar collection created
+  and written in one transaction can fail at COMMIT.
+- **Cast cache.** `create_collection`, `drop_collection` and Sequel's schema
+  methods clear it. After DDL sent with `DB.run`, create a new `Database`.
+- **`SELECT *` after a recreate.** NodeDB can report the old column list to
+  an open connection. Call `DB.disconnect` after you recreate a collection.
+- **Not supported.** `db.indexes`, `db.foreign_key_list`, Regexp filters,
+  `copy_table`, `copy_into`, `insert_conflict(update_where:)`, and the
+  `synchronous:` and `deferrable:` transaction options all raise. `listen` and
+  `notify` are untested.
+- **JSON columns on `kv`.** NodeDB stores the JSON text as a JSON string, so
+  a Hash reads back double-encoded. Use `document_strict` or `columnar` for
+  JSON columns, or parse the value twice.
+- **Migrator version tracking is TimestampMigrator-only.** Use
+  `Sequel::Adapters::NodeDB::TimestampMigrator.run` (see Migrator version
+  tracking above). The stock `Sequel::Migrator.run` keeps a different
+  ledger. IntegerMigrator is unsupported.
 - **Engine surfaces via model plugins or raw SQL.** Prefer the
   `nodedb_vector` / `nodedb_graph` / `nodedb_timeseries` /
   `nodedb_kv` / `nodedb_fts` plugins; anything else via

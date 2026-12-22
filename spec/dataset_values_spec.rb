@@ -8,7 +8,7 @@ RSpec.describe "Dataset values and identifiers", :integration do
   after { db.drop_collection(name, if_exists: true) if NODEDB_AVAILABLE }
 
   def stored(id, column)
-    db.execute("SELECT #{column} FROM #{name} WHERE id = '#{id}'").to_a.first&.fetch(column)
+    db.query_rows("SELECT #{column} FROM #{name} WHERE id = '#{id}'").first&.fetch(column)
   end
 
   %i[document_strict columnar].each do |engine|

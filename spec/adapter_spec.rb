@@ -13,7 +13,7 @@ RSpec.describe "Sequel NodeDB adapter", :integration do
   }
 
   it "connects via a nodedb:// URL string" do
-    expect(db["SELECT 1+1 AS r"].first).to eq(r: "2")
+    expect(db["SELECT 1+1 AS r"].first).to eq(r: 2)
   end
 
   it "emits bare unqualified identifiers" do
@@ -102,8 +102,8 @@ RSpec.describe "Sequel NodeDB adapter", :integration do
     it "leaves NULLs and unknown computed columns untouched" do
       db.execute("INSERT INTO #{name} (id, label) VALUES ('b', 'y')")
       expect(db[name.to_sym].where(id: "b").select(:score).first[:score]).to be_nil
-      # computed alias has no schema entry — passes through as a string
-      expect(db["SELECT 1+1 AS r"].first[:r]).to eq("2")
+      # computed alias has no schema entry — keeps the wire type
+      expect(db["SELECT 1+1 AS r"].first[:r]).to eq(2)
     end
   end
 
