@@ -13,6 +13,8 @@ RSpec.describe "Dataset SQL (no daemon)" do
         .to eq("INSERT INTO docs (id, emb) VALUES ('a', '[0.5]')")
       expect(ds.insert_sql(["a", []])).to eq("INSERT INTO docs VALUES ('a', '[]')")
       expect(ds.insert_sql(tags: Set[1])).to eq("INSERT INTO docs (tags) VALUES ('[1]')")
+      expect(ds.insert_sql(j: Class.new(Hash).new.merge!("k" => Class.new(Array).new([Set[1]]))))
+        .to eq(%q[INSERT INTO docs (j) VALUES ('{"k":[[1]]}')])
       expect(ds.insert_sql("a", {})).to eq("INSERT INTO docs VALUES ('a', '{}')")
       expect(ds.multi_insert_sql([:id, :j], [["a", [[1, 2]]]]))
         .to eq(["INSERT INTO docs (id, j) VALUES ('a', '[[1,2]]')"])
@@ -54,7 +56,8 @@ RSpec.describe "Dataset SQL (no daemon)" do
       expect(ds.select(:Größe, :"a$b").sql).to eq("SELECT Größe, a$b FROM docs")
     end
 
-    it "keeps a placeholder bare" do
+    it "keeps a placeholder and :* bare" do
+      expect(ds.select(:*).sql).to eq("SELECT * FROM docs")
       expect(ds.where(id: :$id).sql).to eq("SELECT * FROM docs WHERE (id = $id)")
     end
 

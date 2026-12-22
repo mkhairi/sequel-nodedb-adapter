@@ -20,7 +20,10 @@ This gem is a **stub**. New NodeDB features land first in
   `:$id` is also accepted. Before, it went into the SQL as written. A symbol such
   as `params[:sort].to_sym` ended the statement and ran a second one.
   This covers datasets, `update` column names and `DB.schema`.
-  `Dataset#with_quote_identifiers(false)` turns the check off. Names given to
+  `Dataset#with_quote_identifiers(false)` turns the check off. So does
+  `quote_identifiers: false` with the `identifier_mangling` extension. A plain
+  name that is an SQL keyword, such as `current_user`, is sent as written. Check
+  caller-controlled names against a list of columns. Names given to
   `create_collection`, `drop_collection`, `create_vector_index`,
   `drop_vector_index`, `kv_*` and `search_*` are not checked. Do not build those
   from user input.
@@ -43,10 +46,11 @@ This gem is a **stub**. New NodeDB features land first in
 
 ### Known limits
 
-- A written Hash or Array can hold String, Symbol, Integer, Float, true, false,
-  nil, Hash and Array. Any other element raises `JSON::GeneratorError`, and so
-  does a Hash key that is not a String or Symbol. Convert `Time`, `Date` and
-  `BigDecimal` first.
+- A written Hash, Array or Set can hold String, Symbol, Integer, Float, true,
+  false, nil, Hash, Array and Set. Any other element raises
+  `JSON::GeneratorError`, and so does a String subclass or a Hash key that is
+  not a String or Symbol. Convert `Time`, `Date` and `BigDecimal` first.
+- `inspect` on a dataset that holds a rejected name raises.
 - A Hash or Array bound with `Dataset#call` or `prepare` is not converted. A Hash
   is still stored as `false`. Pass `value.to_json`.
 

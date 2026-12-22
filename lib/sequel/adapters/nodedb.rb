@@ -165,8 +165,17 @@ module Sequel
         # text is not the value. Public for Dataset. Not a supported API.
         def write_value(value)
           case value
-          when Hash, Array then JSON.generate(value, strict: true)
-          when Set then JSON.generate(value.to_a, strict: true)
+          when Hash, Array, Set then JSON.generate(plain_json(value), strict: true)
+          else value
+          end
+        end
+
+        # strict rejects a Set and every Hash or Array subclass, such as
+        # HashWithIndifferentAccess. Copy them into plain containers.
+        private def plain_json(value)
+          case value
+          when Hash then value.each_with_object({}) { |(k, v), h| h[k] = plain_json(v) }
+          when Array, Set then value.map { |v| plain_json(v) }.to_a
           else value
           end
         end
@@ -316,8 +325,8 @@ module Sequel
           v.to_s
         end
 
-        # A plain name, or a placeholder such as :$id.
-        PLAIN_IDENTIFIER = /\A(?:\$\w+|[\p{L}_][\p{L}0-9_$]*)\z/
+        # A plain name, a placeholder such as :$id, or :*.
+        PLAIN_IDENTIFIER = /\A(?:\*|\$\w+|[\p{Alpha}_][\p{Alpha}0-9_$]*)\z/
 
         # NodeDB rejects quoted identifiers in several engine clauses, so names
         # are emitted bare. Any other name raises. Bare, it can start a second
