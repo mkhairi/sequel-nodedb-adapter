@@ -13,6 +13,65 @@ This gem is a **stub**. New NodeDB features land first in
 
 ## [Unreleased]
 
+### Breaking
+
+- The adapter now builds on Sequel's postgres adapter. It requires `sequel`
+  5.106 or newer, below 6.
+- Timestamps are stored and read as UTC. Before, they were stored as the local
+  wall time of the writing process. Old rows read back shifted by that offset.
+  Run the step under "Stored timestamps" once.
+- A timestamp reads back as a UTC `Time`, not a local one.
+- Errors are `Sequel::DatabaseError` subclasses. A lost connection raises
+  `Sequel::DatabaseDisconnectError`. `rescue NodeDB::QueryError` no longer
+  matches.
+- `Database#execute` without a block returns the affected row count, not a
+  `PG::Result`. So do the DDL helpers, `graph_insert_edge` and
+  `graph_delete_edge`.
+- Raw SQL, join and computed values are typed by the wire. `SELECT 1+1` gives
+  `2`, not `"2"`.
+- `multi_insert` and `import` send one `INSERT` with a `VALUES` list, not one
+  statement per row.
+- `database_type` is `:postgres`. Postgres-specific Sequel plugins and
+  extensions can apply.
+- `read_only:` is enforced. `synchronous:` and `deferrable:` raise. Before,
+  all three were ignored.
+- Connecting goes through Sequel, not `NodeDB::Connection`. The connect
+  timeout defaults to 20 seconds.
+
+#### Stored timestamps
+
+Skip this step if every writing process ran in UTC. For a `TIMESTAMP` column:
+
+```ruby
+# Run once, in the time zone of the process that wrote the rows.
+DB.timezone = :local
+rows = DB[:events].select(:id, :at).all
+DB.timezone = :utc
+rows.each { |r| DB[:events].where(id: r[:id]).update(at: r[:at]) }
+```
+
+A `TIMESTAMPTZ` column needs a different step. The script above can leave it
+unchanged, because the stored value carries `+00`.
+
+```ruby
+# Run once, in the time zone of the process that wrote the rows.
+DB[:events].exclude(at: nil).select(:id, :at).all.each do |r|
+  t = r[:at]
+  local = Time.local(t.year, t.month, t.day, t.hour, t.min, t.sec, t.usec)
+  DB[:events].where(id: r[:id]).update(at: local)
+end
+```
+
+Both steps move every row they read. A second run shifts the rows again.
+Exclude rows written after the upgrade, and rows that already hold UTC. A wall time that a daylight saving
+change repeats or skips has no single answer.
+
+### Added
+
+- Savepoints, `insert_conflict`, `insert_ignore`, bound variables and prepared
+  statements.
+- `db.primary_key`, `db.tables` and `DB.freeze` work with the new base class.
+
 ### Security
 
 - A column or table name raises `Sequel::Error` unless it holds only letters,
@@ -30,6 +89,12 @@ This gem is a **stub**. New NodeDB features land first in
 
 ### Fixed
 
+- A lost connection leaves the pool. Before, every later query on it failed.
+- Boolean and blob writes. Before, both raised.
+- `table_exists?` returns false for a missing collection. Before, it raised.
+- SELECT and INSERT statements are logged.
+- `create_collection`, `drop_collection` and Sequel's schema methods clear the
+  cached casts and schema.
 - `insert`, `multi_insert`, `import`, `update`, `Sequel::Model` and `kv_set`
   write a Hash, Array or Set as JSON text. Before, `{"k" => "v"}` was stored as
   `false`, `[1]` as `1` and `[]` as NULL, without an error. Rows written that
@@ -51,8 +116,8 @@ This gem is a **stub**. New NodeDB features land first in
   `JSON::GeneratorError`, and so does a String subclass or a Hash key that is
   not a String or Symbol. Convert `Time`, `Date` and `BigDecimal` first.
 - `inspect` on a dataset that holds a rejected name raises.
-- A Hash or Array bound with `Dataset#call` or `prepare` is not converted. A Hash
-  is still stored as `false`. Pass `value.to_json`.
+- `for_update` and `for_share` take no lock. `nowait` and `skip_locked` raise.
+- A failed statement aborts its transaction. Use a savepoint to continue.
 
 ## [0.1.0.alpha.11] — 2026-12-16
 
