@@ -48,7 +48,7 @@ RSpec.describe "Sequel::Model writes (no daemon)" do
 
   let(:db) do
     allow(Sequel::Postgres::Adapter).to receive(:connect).and_return(conn)
-    Sequel.connect(adapter: :nodedb, host: "127.0.0.1", database: "default", test: false)
+    Sequel.connect(adapter: :nodedb, host: "127.0.0.1", port: 1, database: "default", test: false)
   end
 
   let(:artist) do

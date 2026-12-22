@@ -349,6 +349,9 @@ workaround history, retests) live in the
   `copy_table`, `copy_into`, `insert_conflict(update_where:)`, and the
   `synchronous:` and `deferrable:` transaction options all raise. `listen` and
   `notify` are untested.
+- **JSON columns on `kv`.** NodeDB stores the JSON text as a JSON string, so
+  a Hash reads back double-encoded. Use `document_strict` or `columnar` for
+  JSON columns, or parse the value twice.
 - **Migrator version tracking is TimestampMigrator-only.** Use
   `Sequel::Adapters::NodeDB::TimestampMigrator.run` (see Migrator version
   tracking above). The stock `Sequel::Migrator.run` keeps a different

@@ -63,8 +63,8 @@ end
 ```
 
 Both steps move every row they read. A second run shifts the rows again.
-Exclude rows written after the upgrade, and rows that already hold UTC. A wall time that a daylight saving
-change repeats or skips has no single answer.
+Exclude rows written after the upgrade, and rows that already hold UTC. A wall
+time that a daylight saving change repeats or skips has no single answer.
 
 ### Added
 
@@ -118,6 +118,9 @@ change repeats or skips has no single answer.
 - `inspect` on a dataset that holds a rejected name raises.
 - `for_update` and `for_share` take no lock. `nowait` and `skip_locked` raise.
 - A failed statement aborts its transaction. Use a savepoint to continue.
+- NodeDB stores the text of a `JSON` column on `kv` as a JSON string, so a Hash
+  reads back double-encoded. Use `document_strict` or `columnar` for `JSON`
+  columns, or parse the value twice.
 
 ## [0.1.0.alpha.11] — 2026-12-16
 

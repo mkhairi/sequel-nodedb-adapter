@@ -2,7 +2,7 @@ require "spec_helper"
 
 RSpec.describe "Dataset SQL (no daemon)" do
   # The daemon is never contacted: these examples only build SQL.
-  let(:db) { Sequel.connect(adapter: :nodedb, host: "127.0.0.1", database: "default", test: false) }
+  let(:db) { Sequel.connect(adapter: :nodedb, host: "127.0.0.1", port: 1, database: "default", test: false) }
   let(:ds) { db[:docs] }
 
   describe "Hash and Array values" do

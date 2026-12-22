@@ -367,7 +367,8 @@ module Sequel
 
         # NodeDB rejects quoted identifiers in several engine clauses, so names
         # are emitted bare. Any other name raises. Bare, it can start a second
-        # statement. Quoted, NodeDB reads an unknown column as NULL.
+        # statement. Quoted, NodeDB can read a wrong name as NULL: on a
+        # schemaless collection, or when the name differs only in letter case.
         def quoted_identifier_append(sql, name)
           unless PLAIN_IDENTIFIER.match?(name.to_s)
             raise Sequel::Error, "#{name.to_s.inspect} is not a plain identifier. " \

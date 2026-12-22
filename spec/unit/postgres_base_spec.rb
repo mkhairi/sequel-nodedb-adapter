@@ -27,23 +27,27 @@ RSpec.describe "postgres base classes (no daemon)" do
       captured.last
     end
 
+    # Reads the options without a connection: a missed stub would otherwise
+    # reach a daemon on the default port.
     it "defaults to localhost and port 6432" do
-      expect(params_for({adapter: :nodedb, database: "d"})).to include(host: "localhost", port: 6432)
-      expect(params_for("nodedb:///d")).to include(host: "localhost", port: 6432)
+      [{adapter: :nodedb, database: "d"}, "nodedb:///d"].each do |target|
+        opts = Sequel.connect(target, test: false).send(:server_opts, :default)
+        expect(opts).to include(host: "localhost", port: 6432)
+      end
     end
 
     it "accepts the dbname: and username: aliases" do
-      expect(params_for({adapter: :nodedb, dbname: "d", username: "u"})).to include(dbname: "d", user: "u")
+      expect(params_for({adapter: :nodedb, port: 1, dbname: "d", username: "u"})).to include(dbname: "d", user: "u")
     end
 
     it "forwards every key in PG_CONNECT_OPTIONS" do
       keys = Sequel::Adapters::NodeDB::Database::PG_CONNECT_OPTIONS
       opts = keys.to_h { |k| [k, "v_#{k}"] }
-      expect(params_for({adapter: :nodedb, **opts})).to include(opts)
+      expect(params_for({adapter: :nodedb, port: 1, **opts})).to include(opts)
     end
 
     it "keeps unknown keys away from libpq" do
-      params = params_for({adapter: :nodedb, foo: "bar", driver_options: {baz: 1}, conn_str: "host=elsewhere"})
+      params = params_for({adapter: :nodedb, port: 1, foo: "bar", driver_options: {baz: 1}, conn_str: "host=elsewhere"})
       expect(params).to be_a(Hash)
       expect(params.keys).to contain_exactly(:host, :port, :connect_timeout)
     end
