@@ -54,11 +54,12 @@ RSpec.describe "Dataset values and identifiers", :integration do
     [
       -> { ds.order(evil["n"]).all },
       -> { ds.select(evil["n"]).all },
+      -> { ds.select(evil['n"']).all },
       -> { ds.where(evil["n"] => 1).all },
       -> { ds.where(id: "a").update(evil["n = 1"].to_s => 1) },
       -> { db[evil[name]].all },
       -> { db.schema(evil[name]) }
-    ].each { |query| expect { query.call }.to raise_error(StandardError) }
+    ].each { |query| expect { query.call }.to raise_error(NodeDB::QueryError) }
     expect(ds.select_map(:id)).to eq(["a"])
   end
 end

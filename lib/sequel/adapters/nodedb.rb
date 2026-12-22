@@ -161,9 +161,12 @@ module Sequel
         # A Hash or Array to store, as JSON text. Sequel literalizes a Hash
         # as a comparison and an Array as a value list, so NodeDB stored
         # `false` or NULL. NodeDB parses JSON text for JSON and VECTOR columns.
+        # strict: a Time, BigDecimal or SQL expression inside raises. Its #to_s
+        # text is not the value. Public for Dataset. Not a supported API.
         def write_value(value)
           case value
-          when Hash, Array then JSON.generate(value)
+          when Hash, Array then JSON.generate(value, strict: true)
+          when Set then JSON.generate(value.to_a, strict: true)
           else value
           end
         end
@@ -313,7 +316,7 @@ module Sequel
           v.to_s
         end
 
-        BARE_IDENTIFIER = /\A[A-Za-z_][A-Za-z0-9_]*\z/
+        BARE_IDENTIFIER = /\A[\p{L}_][\p{L}0-9_$]*\z/
 
         # NodeDB rejects quoted identifiers in several engine clauses, so a
         # plain name stays bare. Any other name is quoted, because a bare one

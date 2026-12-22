@@ -12,6 +12,7 @@ RSpec.describe "Dataset SQL (no daemon)" do
       expect(ds.insert_sql([:id, :emb], ["a", [0.5]]))
         .to eq("INSERT INTO docs (id, emb) VALUES ('a', '[0.5]')")
       expect(ds.insert_sql(["a", []])).to eq("INSERT INTO docs VALUES ('a', '[]')")
+      expect(ds.insert_sql(tags: Set[1])).to eq("INSERT INTO docs (tags) VALUES ('[1]')")
       expect(ds.insert_sql("a", {})).to eq("INSERT INTO docs VALUES ('a', '{}')")
       expect(ds.multi_insert_sql([:id, :j], [["a", [[1, 2]]]]))
         .to eq(["INSERT INTO docs (id, j) VALUES ('a', '[[1,2]]')"])
@@ -29,6 +30,9 @@ RSpec.describe "Dataset SQL (no daemon)" do
         .to eq("INSERT INTO docs (id) SELECT id FROM other")
       expect(ds.insert_sql(db[:other])).to eq("INSERT INTO docs SELECT * FROM other")
       expect(ds.insert_sql).to eq("INSERT INTO docs DEFAULT VALUES")
+      expect(ds.insert_sql([:a], Sequel.lit("VALUES (1)"))).to eq("INSERT INTO docs (a) VALUES (1)")
+      expect(ds.insert_sql(Sequel.lit("VALUES (1)"))).to eq("INSERT INTO docs VALUES (1)")
+      expect(ds.update_sql(Sequel.lit("a = 1"))).to eq("UPDATE docs SET a = 1")
     end
 
     it "keeps an Array in a filter as an IN list" do
@@ -36,7 +40,10 @@ RSpec.describe "Dataset SQL (no daemon)" do
     end
 
     it "raises for a value JSON cannot hold" do
-      expect { ds.insert_sql(emb: [Float::NAN]) }.to raise_error(JSON::GeneratorError)
+      [Float::NAN, BigDecimal("0.5"), Time.now, Sequel::CURRENT_TIMESTAMP].each do |v|
+        expect { ds.insert_sql(emb: [v]) }.to raise_error(JSON::GeneratorError)
+        expect { ds.update_sql(j: {"k" => v}) }.to raise_error(JSON::GeneratorError)
+      end
     end
   end
 
@@ -44,6 +51,7 @@ RSpec.describe "Dataset SQL (no daemon)" do
     it "keeps plain names bare" do
       expect(ds.select(:Label, Sequel[:docs][:_n1], Sequel.as(:n, :x)).order(:order).sql)
         .to eq("SELECT Label, docs._n1, n AS x FROM docs ORDER BY order")
+      expect(ds.select(:Größe, :"a$b").sql).to eq("SELECT Größe, a$b FROM docs")
     end
 
     it "quotes any other name, so it cannot start a second statement" do

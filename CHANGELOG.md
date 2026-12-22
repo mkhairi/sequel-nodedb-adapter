@@ -15,32 +15,39 @@ This gem is a **stub**. New NodeDB features land first in
 
 ### Security
 
-- A column or table name outside `[A-Za-z_][A-Za-z0-9_]*` is quoted. Before, it
-  went into the SQL as written. A symbol such as `params[:sort].to_sym` could end
-  the statement and run a second one. This covers datasets, `update` column names
-  and `DB.schema`. `quote_identifiers: false` turns the protection off. Names given
-  to `create_collection`, `create_vector_index`, `kv_*` and `search_*` are not
-  checked. Do not build those from user input.
+- A column or table name is quoted unless it holds only letters, digits, `_` and
+  `$`, and starts with a letter or `_`. Before, it went into the SQL as written. A
+  symbol such as `params[:sort].to_sym` ended the statement and ran a second one.
+  This covers datasets, `update` column names and `DB.schema`.
+  `Dataset#with_quote_identifiers(false)` turns the protection off. Names given to
+  `create_collection`, `drop_collection`, `create_vector_index`,
+  `drop_vector_index`, `kv_*` and `search_*` are not checked. Do not build those
+  from user input.
 
 ### Fixed
 
 - `insert`, `multi_insert`, `import`, `update`, `Sequel::Model` and `kv_set`
-  write a Hash or Array as JSON text. Before, `{"k" => "v"}` was stored as
+  write a Hash, Array or Set as JSON text. Before, `{"k" => "v"}` was stored as
   `false`, `[1]` as `1` and `[]` as NULL, without an error. Rows written that
   way hold the wrong value and must be written again.
 
 ### Changed
 
 - An SQL fragment given as a symbol, such as `:"count(*)"` or `:"docs.id"`, is
-  now a quoted name and fails. Use `Sequel.lit` or `Sequel[:docs][:id]`.
+  now a quoted name. Use `Sequel.lit` or `Sequel[:docs][:id]`.
+- A Hash or Array given as a value is no longer a condition or a value list.
+  `update(flag: {a: 1})` stores JSON text. Use `Sequel.expr(a: 1)`.
 - A one-element Array written to a scalar column is stored as JSON text. Before,
   its element was stored.
 
 ### Known limits
 
-- A Hash bound with `Dataset#call` or `prepare` is still stored as `false`. Pass
-  `hash.to_json`.
-- `BigDecimal` elements in a vector raise. Convert them with `to_f`.
+- A written Hash or Array can hold String, Symbol, Integer, Float, true, false,
+  nil, Hash and Array. Any other element raises `JSON::GeneratorError`, and so
+  does a Hash key that is not a String or Symbol. Convert `Time`, `Date` and
+  `BigDecimal` first.
+- A Hash or Array bound with `Dataset#call` or `prepare` is not converted. A Hash
+  is still stored as `false`. Pass `value.to_json`.
 
 ## [0.1.0.alpha.11] — 2026-12-16
 
