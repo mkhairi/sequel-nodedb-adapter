@@ -13,6 +13,35 @@ This gem is a **stub**. New NodeDB features land first in
 
 ## [Unreleased]
 
+### Security
+
+- A column or table name outside `[A-Za-z_][A-Za-z0-9_]*` is quoted. Before, it
+  went into the SQL as written. A symbol such as `params[:sort].to_sym` could end
+  the statement and run a second one. This covers datasets, `update` column names
+  and `DB.schema`. `quote_identifiers: false` turns the protection off. Names given
+  to `create_collection`, `create_vector_index`, `kv_*` and `search_*` are not
+  checked. Do not build those from user input.
+
+### Fixed
+
+- `insert`, `multi_insert`, `import`, `update`, `Sequel::Model` and `kv_set`
+  write a Hash or Array as JSON text. Before, `{"k" => "v"}` was stored as
+  `false`, `[1]` as `1` and `[]` as NULL, without an error. Rows written that
+  way hold the wrong value and must be written again.
+
+### Changed
+
+- An SQL fragment given as a symbol, such as `:"count(*)"` or `:"docs.id"`, is
+  now a quoted name and fails. Use `Sequel.lit` or `Sequel[:docs][:id]`.
+- A one-element Array written to a scalar column is stored as JSON text. Before,
+  its element was stored.
+
+### Known limits
+
+- A Hash bound with `Dataset#call` or `prepare` is still stored as `false`. Pass
+  `hash.to_json`.
+- `BigDecimal` elements in a vector raise. Convert them with `to_f`.
+
 ## [0.1.0.alpha.11] — 2026-12-16
 
 Tracks NodeDB upstream 0.7.1 at `7e636b3ff`. Requires NodeDB upstream

@@ -40,7 +40,7 @@ type mapping, and SQL building.
 | Adapter scheme    | Working — registered as `:nodedb` |
 | Connection        | Working — delegates to `NodeDB::Connection` |
 | Schema parsing    | Working — `DESCRIBE`-based, hides `__` internals |
-| Dataset           | Working — insert / select / where / count / update / delete round-trip; bare unqualified identifiers emitted |
+| Dataset           | Working — insert / select / where / count / update / delete round-trip; plain identifiers emitted bare, any other name quoted. Hash and Array values are written as JSON text |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
 | Test suite        | `bundle exec rspec` — 39 examples, 0 failures, against a live daemon |
 | NodeDB versions   | **0.7.1**, `main` at `7e636b3ff` or newer (latest retest 2026-12-16) |
