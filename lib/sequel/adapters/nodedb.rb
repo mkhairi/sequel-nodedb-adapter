@@ -451,15 +451,15 @@ module Sequel
         end
 
         # The FROM table's schema types a result column only when the column is
-        # from that table. A join, or a CTE with the table's name, gets no
-        # casts. An aliased column gets none. An alias inside Sequel.lit is not
+        # from that table. A join, a compound such as UNION, or a CTE with the
+        # table's name gets no casts. An aliased column gets none. An alias inside Sequel.lit is not
         # detected. with_sql keeps the casts: Model[pk] uses it.
         def result_typecast_procs
           from = @opts[:from]
           return {} unless from && from.length == 1 && from.first.is_a?(Symbol)
 
           table = from.first
-          return {} if @opts[:join] || @opts[:with]&.any? { |cte| quote_identifier(cte[:name]).casecmp?(table.to_s) }
+          return {} if @opts[:join] || @opts[:compounds] || @opts[:with]&.any? { |cte| quote_identifier(cte[:name]).casecmp?(table.to_s) }
 
           aliases = [*@opts[:select], *@opts[:returning]].grep(Sequel::SQL::AliasedExpression)
             .map { |e| quote_identifier(e.alias) }

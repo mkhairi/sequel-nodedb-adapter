@@ -43,7 +43,7 @@ supplies type mapping, schema parsing and SQL builders.
 | Dataset           | Working — insert / select / where / count / update / delete round-trip; plain identifiers emitted bare, any other name raises. Hash, Array and Set values are written as JSON text |
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 124 examples, 0 failures, against a live daemon |
+| Test suite        | `bundle exec rspec` — 125 examples, 0 failures, against a live daemon |
 | NodeDB versions   | **0.7.1**, `main` at `7e636b3ff` or newer (latest retest 2026-12-16) |
 | Stability         | **Experimental.** Use the AR adapter for production-shaped work today. |
 

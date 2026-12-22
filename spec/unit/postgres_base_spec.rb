@@ -52,7 +52,7 @@ RSpec.describe "postgres base classes (no daemon)" do
       expect(params_for({adapter: :nodedb, port: 1, **opts})).to include(opts)
     end
 
-    # Database#inspect can print it.
+    # Not forwarded. An encrypted sslkey then fails at connect.
     it "does not forward sslpassword" do
       expect(params_for({adapter: :nodedb, port: 1, sslpassword: "dummy"})).not_to have_key(:sslpassword)
     end
@@ -98,6 +98,13 @@ RSpec.describe "postgres base classes (no daemon)" do
       .to eq(%q[INSERT INTO docs (id) VALUES ('a') ON CONFLICT (id) DO UPDATE SET j = '{"k":"v"}', e = '[1]', x = excluded.x])
     expect(ds.multi_insert_sql([:id, :j], [["a", {"k" => 1}], ["b", []]]))
       .to eq([%q[INSERT INTO docs (id, j) VALUES ('a', '{"k":1}'), ('b', '[]')]])
+  end
+
+  # NodeDB rejects this SQL today, so the spec reads the casts.
+  it "casts no column of a compound that has no subquery" do
+    allow(db).to receive(:typecast_procs).and_return({n: :to_i.to_proc})
+    union = ds.select(:n).union(db[:other].select(:n), from_self: false)
+    expect(union.send(:result_typecast_procs)).to eq({})
   end
 
   it "refuses NOWAIT and SKIP LOCKED, not a plain FOR UPDATE" do

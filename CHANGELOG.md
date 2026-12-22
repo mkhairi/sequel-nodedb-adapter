@@ -25,8 +25,8 @@ This gem is a **stub**. New NodeDB features land first in
   `Sequel::DatabaseDisconnectError`. `rescue NodeDB::QueryError` no longer
   matches.
 - `Database#execute` without a block returns the affected row count, not a
-  `PG::Result`. So do the DDL helpers, `graph_insert_edge` and
-  `graph_delete_edge`, and `kv_delete`.
+  `PG::Result`. So do the DDL helpers, `kv_delete`,
+  `graph_insert_edge` and `graph_delete_edge`.
 - Raw SQL, join and computed values are typed by the wire. `SELECT 1+1` gives
   `2`, not `"2"`.
 - `multi_insert` and `import` send one `INSERT` with a `VALUES` list, not one
@@ -122,6 +122,7 @@ time that a daylight saving change repeats or skips has no single answer.
   A `lock_style` string with `NOWAIT` or `SKIP LOCKED` does not raise.
 - A joined or aliased column is not cast from the schema, so a `VECTOR` column
   then reads as text. An alias inside `Sequel.lit` is not detected.
+  An unaliased subquery column is not detected either.
 - A Hash or Array inside an SQL expression, such as `Sequel.cast({...}, :json)`,
   is still a condition or a value list. Pass `value.to_json`.
 - A failed statement aborts its transaction. Use a savepoint to continue.

@@ -32,7 +32,7 @@ RSpec.describe "Sequel NodeDB on the postgres base classes", :integration do
 
   def model_on(dataset) = Class.new(Sequel::Model(dataset)).tap(&:unrestrict_primary_key)
 
-  # Time.local follows ENV["TZ"]. A UTC process would hide an offset.
+  # Time.local follows ENV["TZ"]. A UTC process hides an offset.
   def in_zone(zone = "Etc/GMT-8")
     was = ENV["TZ"]
     ENV["TZ"] = zone
