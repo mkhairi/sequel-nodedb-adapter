@@ -1,11 +1,9 @@
 require "spec_helper"
 
 RSpec.describe "Sequel::Model writes (no daemon)" do
-  # A plain class, not a Struct: Struct#to_a shadows Enumerable#to_a,
-  # and schema_parse_table calls #to_a on the result.
+  # The parts of PG::Result that the adapter reads. ftype 25 is text, which
+  # Sequel does not convert.
   fake_result = Class.new do
-    include Enumerable
-
     attr_reader :cmd_tuples
 
     def initialize(rows, cmd_tuples)
@@ -13,16 +11,24 @@ RSpec.describe "Sequel::Model writes (no daemon)" do
       @cmd_tuples = cmd_tuples
     end
 
+    def to_a = @rows
+    def nfields = fields.length
+    def ntuples = @rows.length
+    def fname(i) = fields[i]
+    def ftype(_i) = 25
+    def getvalue(row, col) = @rows[row][fields[col]]
+
+    private
+
     def fields = @rows.first&.keys || []
-    def each(&) = @rows.each(&)
   end
 
   let(:conn) do
     log = []
-    double("pg conn", log: log, close: nil).tap do |c|
-      allow(c).to receive(:exec) do |sql|
+    double("pg conn", log: log, finish: nil, transaction_status: 0).tap do |c|
+      allow(c).to receive(:execute) do |sql, _args = nil, &block|
         log << sql
-        case sql
+        result = case sql
         when /\ADESCRIBE/
           # DESCRIBE repeats the key column with a PRIMARY KEY type.
           # NodeDB::Schema.normalize derives primary_key from that row.
@@ -35,12 +41,13 @@ RSpec.describe "Sequel::Model writes (no daemon)" do
         when /\A(UPDATE|DELETE|INSERT)/ then fake_result.new([], 1)
         else fake_result.new([], 0)
         end
+        block ? block.call(result) : result.cmd_tuples
       end
     end
   end
 
   let(:db) do
-    allow(NodeDB::Connection).to receive(:connect).and_return(conn)
+    allow(Sequel::Postgres::Adapter).to receive(:connect).and_return(conn)
     Sequel.connect(adapter: :nodedb, host: "127.0.0.1", database: "default", test: false)
   end
 

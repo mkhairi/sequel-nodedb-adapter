@@ -4,9 +4,9 @@ RSpec.describe "Sequel NodeDB connect options (no daemon)" do
   let(:captured) { {} }
 
   before do
-    allow(NodeDB::Connection).to receive(:connect) do |**kw|
-      captured.replace(kw)
-      double("pg conn", close: nil)
+    allow(Sequel::Postgres::Adapter).to receive(:connect) do |params|
+      captured.replace(params)
+      double("pg conn", finish: nil, execute: 0)
     end
   end
 
@@ -34,6 +34,6 @@ RSpec.describe "Sequel NodeDB connect options (no daemon)" do
   it "adds no TLS keys when none are configured" do
     connect_with("nodedb://u:p@h:6432/default")
 
-    expect(captured.keys).to contain_exactly(:host, :port, :dbname, :user, :password)
+    expect(captured.keys).to contain_exactly(:host, :port, :dbname, :user, :password, :connect_timeout)
   end
 end

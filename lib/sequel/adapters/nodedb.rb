@@ -1,4 +1,5 @@
 require "sequel"
+require "sequel/adapters/postgres"
 require "json"
 require "nodedb"
 
@@ -27,9 +28,8 @@ require "nodedb"
 module Sequel
   module Adapters
     module NodeDB
-      # Sequel::Database subclass for NodeDB.
-      # Delegates connection to NodeDB::Connection (PG::Connection, port 6432).
-      class Database < Sequel::Database
+      # Sequel::Postgres::Database subclass for NodeDB (pgwire, port 6432).
+      class Database < Sequel::Postgres::Database
         set_adapter_scheme :nodedb
 
         # libpq options passed through from the URL query or options hash.
@@ -41,56 +41,52 @@ module Sequel
           keepalives_count
         ].freeze
 
-        def connect(server)
-          opts = server_opts(server)
-          ::NodeDB::Connection.connect(
-            host: opts[:host] || "localhost",
-            port: (opts[:port] || ::NodeDB::Connection::DEFAULT_PORT).to_i,
-            dbname: opts[:database] || opts[:dbname],
-            user: opts[:user] || opts[:username],
-            password: opts[:password].to_s,
-            **opts.slice(*PG_CONNECT_OPTIONS).compact
-          )
+        # NodeDB has no current_setting(), so Sequel reads version 0.
+        # 90500 is the lowest version that emits ON CONFLICT.
+        def server_version(server = nil)
+          90500
         end
 
-        def disconnect_connection(conn)
-          conn.close
+        # NodeDB rejects SHOW max_prepared_transactions, which freeze sends.
+        def supports_prepared_transactions?
+          false
         end
 
-        # Raw-connection statements (BEGIN/COMMIT/ROLLBACK from Sequel's
-        # transaction machinery) are sent by calling this method name on
-        # the driver object; PG::Connection spells it exec, not execute.
-        def connection_execute_method
-          :exec
+        # NodeDB rejects the parent's pg_index query.
+        def supports_index_parsing?
+          false
         end
 
-        def execute(sql, opts = OPTS)
-          synchronize(opts[:server]) do |conn|
-            result = conn.exec(sql)
-            yield result if block_given?
-            result
-          rescue PG::Error => e
-            raise ::NodeDB::QueryError, e.message
+        # NodeDB rejects the parent's pg_constraint query.
+        def supports_foreign_key_parsing?
+          false
+        end
+
+        # A columnar collection created and written in one transaction can
+        # fail at COMMIT, so migrations run without a transaction.
+        def supports_transactional_ddl?
+          false
+        end
+
+        # NodeDB rejects the parent's pg_class join. DESCRIBE marks the key.
+        def primary_key(table, _opts = OPTS)
+          schema(table).find { |_, info| info[:primary_key] }&.first
+        end
+
+        # NodeDB rejects the quotes Sequel puts around a time parameter.
+        # A Hash, Array or Set is sent as JSON text, as in a literal write.
+        def bound_variable_arg(arg, conn)
+          case arg
+          when Time, DateTime then @default_dataset.literal_date_or_time(arg, true)
+          when Hash, Array, Set then write_value(arg)
+          else super
           end
         end
 
-        # Sequel's Model checks the affected-row count of UPDATE and DELETE.
-        def execute_dui(sql, opts = OPTS)
-          execute(sql, opts).cmd_tuples
-        end
-
-        # The INSERT asks for no RETURNING, so there is no generated id to
-        # return. Models set their primary key client-side.
-        def execute_insert(sql, opts = OPTS)
-          execute(sql, opts)
-          nil
-        end
-
-        # Wire our Dataset subclass in — without this Sequel hands out
-        # bare Sequel::Dataset instances, which have no fetch_rows and
-        # crash on the first query.
-        def dataset_class_default
-          Dataset
+        # Sequel adds RETURNING to every INSERT. NodeDB rejects it inside a
+        # transaction on kv and columnar, so insert returns nil.
+        def dataset
+          super.disable_insert_returning
         end
 
         # NodeDB uses DESCRIBE instead of information_schema.columns.
@@ -99,7 +95,7 @@ module Sequel
         # equivalent for (VECTOR(n)).
         def schema_parse_table(table_name, _opts = {})
           name = literal(Sequel.identifier(table_name.to_s))
-          rows = execute(::NodeDB::SQL::Collection.describe(name)).to_a
+          rows = query_rows(::NodeDB::SQL::Collection.describe(name))
           ::NodeDB::Schema.normalize(rows).map do |col|
             [col.name.to_sym, {db_type: col.pg_type, nodedb_type: col.type,
                                type: schema_column_type(col.pg_type),
@@ -108,10 +104,19 @@ module Sequel
           end
         end
 
+        # NodeDB rejects these COPY forms. Sequel 5.106 lets the PG::Error out.
+        def copy_table(table, opts = OPTS)
+          check_database_errors { super }
+        end
+
+        def copy_into(table, opts = OPTS)
+          check_database_errors { super }
+        end
+
         # ---- Result typecasting -------------------------------------
         #
-        # The pg connection has no type map, so every value arrives as a
-        # String. Cast from the DESCRIBE schema, which also types vectors.
+        # For values the wire type leaves as a String. Cast from the
+        # DESCRIBE schema, which also types vectors.
         # Returns { column_sym => proc } for one table.
         SCALAR_CASTS = {
           integer: ->(db, v) { v.to_i },
@@ -137,11 +142,12 @@ module Sequel
           end
         }
 
+        # An error is not cached: a lost connection or a failed transaction
+        # must not turn casting off for good. The savepoint stops a failed
+        # DESCRIBE, such as of a CTE name, from aborting the caller's
+        # transaction.
         def typecast_procs(table)
-          # ponytail: cache never invalidates on DDL; reconnect or new
-          # Database object after altering a collection mid-process.
-          @typecast_procs ||= {}
-          @typecast_procs[table] ||= schema(table).each_with_object({}) do |(col, info), h|
+          @typecast_procs[table] ||= transaction(savepoint: :only) { schema(table) }.each_with_object({}) do |(col, info), h|
             cast = if info[:nodedb_type].to_s.upcase.start_with?("VECTOR")
               VECTOR_CAST
             else
@@ -149,13 +155,16 @@ module Sequel
             end
             h[col] = cast if cast
           end
-        rescue Sequel::Error, ::NodeDB::QueryError
-          @typecast_procs[table] = {}
+        rescue Sequel::DatabaseDisconnectError
+          raise # the query must report the lost connection once
+        rescue Sequel::Error
+          {}
         end
 
-        # NodeDB has no schemas; return the table name unchanged.
-        def literal_identifier(v)
-          v.to_s
+        # Rows as String-keyed Hashes of wire text. Sequel's execute clears
+        # the PG::Result when it returns.
+        def query_rows(sql)
+          execute(sql) { |result| result.to_a }
         end
 
         # A Hash or Array to store, as JSON text. Sequel literalizes a Hash
@@ -195,7 +204,7 @@ module Sequel
             name.to_s, engine: engine, columns: columns,
             engine_options: engine_options,
             flags: bitemporal ? [:bitemporal] : []
-          ))
+          )).tap { forget_schema(name) }
         end
 
         def drop_collection(name, if_exists: false)
@@ -204,12 +213,12 @@ module Sequel
           else
             ::NodeDB::SQL::Collection.drop(name.to_s)
           end
-          execute(sql)
+          execute(sql).tap { forget_schema(name) }
         end
 
         # Collection names as an Array of Strings.
         def collections
-          execute(::NodeDB::SQL::Collection.show).map { |r| r["name"] }
+          query_rows(::NodeDB::SQL::Collection.show).map { |r| r["name"] }
         end
 
         def create_vector_index(index_name, on:, column:, dim:, metric: :cosine)
@@ -219,7 +228,7 @@ module Sequel
 
         def drop_vector_index(index_name)
           execute("DROP VECTOR INDEX #{index_name}")
-        rescue ::NodeDB::QueryError => e
+        rescue Sequel::DatabaseError => e
           raise unless e.message.include?("does not exist")
         end
 
@@ -230,7 +239,7 @@ module Sequel
         # SEARCH projects id/_surrogate/distance as real result columns;
         # `id` is the document id.
         def search_vector(table, column, embedding, limit: 10, filter: nil)
-          result = execute(::NodeDB::SQL::Vector.search(
+          result = query_rows(::NodeDB::SQL::Vector.search(
             table: table.to_s, column: column.to_s,
             embedding: embedding, limit: limit, filter: filter
           ))
@@ -247,16 +256,16 @@ module Sequel
         # collection name; omit for the tenant-wide form.
         def graph_stats(collection: nil, verbose: false, as_of: nil)
           scoped = collection && "'#{collection.to_s.gsub("'", "''")}'"
-          execute(::NodeDB::SQL::Graph.stats(
+          query_rows(::NodeDB::SQL::Graph.stats(
             collection: scoped, verbose: verbose, as_of: as_of
-          )).to_a
+          ))
         end
 
         # KV collections use `key` as PK and `value` as payload.
         def kv_get(table, key)
-          rows = execute(
+          rows = query_rows(
             "SELECT key, value FROM #{table} WHERE key = #{literal(key)} LIMIT 1"
-          ).to_a
+          )
           rows.first&.fetch("value")
         end
 
@@ -284,45 +293,70 @@ module Sequel
         end
 
         def kv_exists?(table, key)
-          execute(
+          query_rows(
             "SELECT key FROM #{table} WHERE key = #{literal(key)} LIMIT 1"
-          ).to_a.any?
+          ).any?
         end
 
         # Full-text search. Bare column identifier; text_match() filters
         # rows server-side. Returns Array of { "id" => ... } hashes.
         def search_fts(table, column, query, limit: 20, fuzzy: false)
-          execute(::NodeDB::SQL::FTS.search(
+          query_rows(::NodeDB::SQL::FTS.search(
             table: table.to_s, column: column.to_s,
             query: literal(query), limit: limit, fuzzy: fuzzy
-          )).to_a.map { |row| {"id" => row["id"]} }
+          )).map { |row| {"id" => row["id"]} }
+        end
+
+        private
+
+        def dataset_class_default
+          Dataset
+        end
+
+        # NodeDB returns a timestamp as UTC with no offset. The cast cache is
+        # created here because a frozen Database cannot assign it later.
+        def adapter_initialize
+          super
+          self.timezone = :utc
+          @typecast_procs = {}
+        end
+
+        # The parent's connect defaults to a unix socket and port 5432, and
+        # takes other libpq keys from :driver_options only. Only the keys in
+        # PG_CONNECT_OPTIONS reach libpq.
+        def server_opts(server)
+          opts = super
+          opts.merge(
+            host: opts[:host].to_s.empty? ? "localhost" : opts[:host],
+            port: opts[:port] || ::NodeDB::Connection::DEFAULT_PORT,
+            database: opts[:database] || opts[:dbname],
+            user: opts[:user] || opts[:username],
+            driver_options: opts.slice(*PG_CONNECT_OPTIONS).compact,
+            conn_str: nil
+          )
+        end
+
+        # Sequel calls this after its own DDL, such as drop_table.
+        def remove_cached_schema(table)
+          @typecast_procs.clear
+          super
+        end
+
+        # A name that is not plain cannot be in a dataset, so it has no cache.
+        def forget_schema(name)
+          remove_cached_schema(name.to_s) if Dataset::PLAIN_IDENTIFIER.match?(name.to_s)
         end
       end
 
-      # Sequel::Dataset subclass. Executes SQL strings against the NodeDB
-      # connection and casts result values from the DESCRIBE schema (the
-      # wire is text-only — see Database#typecast_procs).
-      class Dataset < Sequel::Dataset
+      # Sequel casts by wire type. NodeDB reports some JSON and VECTOR values
+      # as text, so a String in a declared column is also cast by DESCRIBE.
+      class Dataset < Sequel::Postgres::Dataset
         def fetch_rows(sql)
           procs = result_typecast_procs
-          execute(sql) do |result|
-            self.columns = result.fields.map(&:to_sym) if result.respond_to?(:fields)
-            result.each do |row|
-              h = {}
-              row.each do |k, v|
-                key = k.to_sym
-                cast = procs[key]
-                h[key] = (v.nil? || !cast) ? v : cast.call(db, v)
-              end
-              yield h
-            end
+          super do |row|
+            procs.each { |key, cast| row[key] = cast.call(db, row[key]) if row[key].is_a?(String) }
+            yield row
           end
-          self
-        end
-
-        # Keep names as written. The base Dataset folds them to upper case.
-        def input_identifier(v)
-          v.to_s
         end
 
         # A plain name, a placeholder such as :$id, or :*.
@@ -350,12 +384,36 @@ module Sequel
           end
         end
 
-        def update_sql(values = OPTS)
-          values = values.transform_values { |v| db.write_value(v) } if values.is_a?(Hash)
-          super
+        # The postgres adapter builds one VALUES list, which reaches
+        # insert_sql as SQL text. Convert the rows first.
+        def multi_insert_sql(columns, values)
+          super(columns, values.map { |r| r.is_a?(Array) ? r.map { |v| db.write_value(v) } : r })
         end
 
         private
+
+        # UPDATE and ON CONFLICT DO UPDATE both build SET here.
+        def update_sql_values_hash(sql, values)
+          super(sql, values.transform_values { |v| db.write_value(v) })
+        end
+
+        # NodeDB accepts NOWAIT and SKIP LOCKED, then ignores them.
+        def select_lock_sql(sql)
+          raise Sequel::Error, "NodeDB ignores NOWAIT and SKIP LOCKED" if @opts[:nowait] || @opts[:skip_locked]
+
+          super
+        end
+
+        # NodeDB stores Sequel's bytea escape literal as text.
+        def literal_blob_append(sql, v)
+          sql << "X'" << v.unpack1("H*") << "'"
+        end
+
+        # The parent asks a live connection to escape. Quote doubling is
+        # enough with standard_conforming_strings, and needs no connection.
+        def literal_string_append(sql, v)
+          sql << "'" << v.gsub("'", "''") << "'"
+        end
 
         # Casting applies only to plain single-table datasets; joins,
         # raw-SQL datasets, and computed aliases pass values through

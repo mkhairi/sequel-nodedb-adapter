@@ -23,6 +23,6 @@ Gem::Specification.new do |spec|
   spec.files = Dir["lib/**/*", "LICENSE.md", "README.md"]
   spec.require_paths = ["lib"]
 
-  spec.add_dependency "sequel", ">= 5.0"
+  spec.add_dependency "sequel", ">= 5.106", "< 6"
   spec.add_dependency "nodedb-ruby", ">= 0.1.0.alpha.17"
 end

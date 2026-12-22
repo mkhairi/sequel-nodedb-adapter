@@ -32,12 +32,12 @@ module Sequel
         # excluding the starting node. Handles both traverse payload
         # shapes (flat ID array; {nodes:, edges:} object).
         def graph_traverse(from:, depth: 1, direction: :both)
-          rows = db.execute(::NodeDB::SQL::Graph.traverse(
+          rows = db.query_rows(::NodeDB::SQL::Graph.traverse(
             in_collection: table_name.to_s,
             from: db.literal(from.to_s),
             depth: depth,
             direction: direction
-          )).to_a
+          ))
           payload = JSON.parse(rows.first&.fetch("result", "[]") || "[]")
 
           ids =
@@ -51,9 +51,9 @@ module Sequel
         end
 
         def graph_algo(algo, **options)
-          db.execute(::NodeDB::SQL::Graph.algo(
+          db.query_rows(::NodeDB::SQL::Graph.algo(
             table: table_name.to_s, algo: algo, **options
-          )).to_a
+          ))
         end
 
         def graph_delete_edge(from:, to:, type:)
