@@ -98,7 +98,8 @@ module Sequel
         # raw type as `:nodedb_type` for casts TypeMap has no pg
         # equivalent for (VECTOR(n)).
         def schema_parse_table(table_name, _opts = {})
-          rows = execute(::NodeDB::SQL::Collection.describe(table_name.to_s)).to_a
+          name = literal(Sequel.identifier(table_name.to_s))
+          rows = execute(::NodeDB::SQL::Collection.describe(name)).to_a
           ::NodeDB::Schema.normalize(rows).map do |col|
             [col.name.to_sym, {db_type: col.pg_type, nodedb_type: col.type,
                                type: schema_column_type(col.pg_type),
@@ -155,6 +156,28 @@ module Sequel
         # NodeDB has no schemas; return the table name unchanged.
         def literal_identifier(v)
           v.to_s
+        end
+
+        # A Hash or Array to store, as JSON text. Sequel literalizes a Hash
+        # as a comparison and an Array as a value list, so NodeDB stored
+        # `false` or NULL. NodeDB parses JSON text for JSON and VECTOR columns.
+        # strict: a Time, BigDecimal or SQL expression inside raises. Its #to_s
+        # text is not the value. Public for Dataset. Not a supported API.
+        def write_value(value)
+          case value
+          when Hash, Array, Set then JSON.generate(plain_json(value), strict: true)
+          else value
+          end
+        end
+
+        # strict rejects a Set and every Hash or Array subclass, such as
+        # HashWithIndifferentAccess. Copy them into plain containers.
+        private def plain_json(value)
+          case value
+          when Hash then value.each_with_object({}) { |(k, v), h| h[k] = plain_json(v) }
+          when Array, Set then value.map { |v| plain_json(v) }.to_a
+          else value
+          end
         end
 
         # ---- NodeDB DDL helpers -------------------------------------
@@ -246,11 +269,12 @@ module Sequel
             ttl = Integer(ttl)
             raise ArgumentError, "ttl must be a positive number of seconds, got #{ttl}" unless ttl.positive?
           end
+          value_sql = literal(write_value(value))
           ttl_column, ttl_value = ttl ? [", ttl", ", #{ttl}"] : ["", ""]
           execute(
             "INSERT INTO #{table} (key, value#{ttl_column}) " \
-            "VALUES (#{literal(key)}, #{literal(value)}#{ttl_value}) " \
-            "ON CONFLICT (key) DO UPDATE SET value = #{literal(value)}"
+            "VALUES (#{literal(key)}, #{value_sql}#{ttl_value}) " \
+            "ON CONFLICT (key) DO UPDATE SET value = #{value_sql}"
           )
           value
         end
@@ -301,10 +325,34 @@ module Sequel
           v.to_s
         end
 
-        # NodeDB rejects quoted identifiers in several engine clauses —
-        # emit bare identifiers everywhere.
+        # A plain name, a placeholder such as :$id, or :*.
+        PLAIN_IDENTIFIER = /\A(?:\*|\$\w+|[\p{Alpha}_][\p{Alpha}0-9_$]*)\z/
+
+        # NodeDB rejects quoted identifiers in several engine clauses, so names
+        # are emitted bare. Any other name raises. Bare, it can start a second
+        # statement. Quoted, NodeDB reads an unknown column as NULL.
         def quoted_identifier_append(sql, name)
+          unless PLAIN_IDENTIFIER.match?(name.to_s)
+            raise Sequel::Error, "#{name.to_s.inspect} is not a plain identifier. " \
+                                 "Use Sequel.lit for SQL that you trust"
+          end
           sql << name.to_s
+        end
+
+        # Only values are converted. An Array in a filter stays an IN list.
+        def insert_sql(*values)
+          case values
+          in [Hash => row] then super(row.transform_values { |v| db.write_value(v) })
+          in [Array => row] then super(row.map { |v| db.write_value(v) })
+          in [Array => columns, Array => row] then super(columns, row.map { |v| db.write_value(v) })
+          in [Array, Sequel::Dataset | LiteralString] then super
+          else super(*values.map { |v| db.write_value(v) })
+          end
+        end
+
+        def update_sql(values = OPTS)
+          values = values.transform_values { |v| db.write_value(v) } if values.is_a?(Hash)
+          super
         end
 
         private

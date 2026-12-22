@@ -40,9 +40,9 @@ type mapping, and SQL building.
 | Adapter scheme    | Working — registered as `:nodedb` |
 | Connection        | Working — delegates to `NodeDB::Connection` |
 | Schema parsing    | Working — `DESCRIBE`-based, hides `__` internals |
-| Dataset           | Working — insert / select / where / count / update / delete round-trip; bare unqualified identifiers emitted |
+| Dataset           | Working — insert / select / where / count / update / delete round-trip; plain identifiers emitted bare, any other name raises. Hash and Array values are written as JSON text |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 39 examples, 0 failures, against a live daemon |
+| Test suite        | `bundle exec rspec` — 53 examples, 0 failures, against a live daemon |
 | NodeDB versions   | **0.7.1**, `main` at `7e636b3ff` or newer (latest retest 2026-12-16) |
 | Stability         | **Experimental.** Use the AR adapter for production-shaped work today. |
 
@@ -139,7 +139,7 @@ Result values on plain single-table selects are cast from the DESCRIBE
 schema: integer/float/decimal/boolean/timestamp/date/json columns come
 back as Ruby values, and `VECTOR(n)` columns as float arrays. Joins, raw-SQL
 datasets (`DB["SELECT ..."]`), and computed aliases pass through as
-strings. The adapter emits bare names.
+strings. The adapter emits plain names bare. Any other name raises.
 
 `Sequel::Model` writes work: `save` and `destroy` check the affected-row
 count NodeDB reports. NodeDB returns no generated id, so a model sets its
@@ -269,7 +269,7 @@ command tags — the statements succeed.
 - [x] Dataset class wiring (`dataset_class_default`) — CRUD round-trips
 - [x] `schema_parse_table` using NodeDB's `DESCRIBE`
 - [x] Internal-column filter (drops `__storage` etc.)
-- [x] Bare unqualified identifiers (`input_identifier` / `quoted_identifier_append`) — NodeDB folds a bare name to lower case
+- [x] Plain identifiers bare, any other name raises (`input_identifier` / `quoted_identifier_append`) — NodeDB folds a bare name to lower case
 - [x] `Dataset#fetch_rows` with symbol keys + `columns` population
 
 - [x] NodeDB DDL helpers on `Database`: `create_collection` (engines,
@@ -320,9 +320,10 @@ workaround history, retests) live in the
 
 ### Sequel-side conventions
 
-- **Identifiers are emitted bare and unqualified.** NodeDB folds a bare
-  name to lower case. The adapter does not find a collection created with
-  a quoted name that has upper-case letters. Joins are untested.
+- **Plain identifiers are emitted bare and unqualified. Any other name
+  raises.** NodeDB folds a bare name to lower case. The adapter does not
+  find a collection created with a quoted name that has upper-case letters.
+  Use `Sequel.lit` for SQL that you trust. Joins are untested.
 - **Undeclared fields of a schemaless collection come back as Strings.**
   DESCRIBE does not list them, so there is no type to cast to. Use
   `engine: :document_strict` for typed columns.
