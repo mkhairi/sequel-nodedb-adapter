@@ -2,7 +2,8 @@ require "spec_helper"
 
 RSpec.describe "postgres base classes (no daemon)" do
   # test: false, so nothing connects.
-  let(:db) { Sequel.connect(adapter: :nodedb, host: "127.0.0.1", database: "default", test: false) }
+  # Port 1 has no server, so a missed stub cannot reach a daemon.
+  let(:db) { Sequel.connect(adapter: :nodedb, host: "127.0.0.1", port: 1, database: "default", test: false) }
   let(:ds) { db[:docs] }
 
   it "subclasses the Sequel postgres adapter under the nodedb scheme" do

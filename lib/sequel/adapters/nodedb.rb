@@ -109,6 +109,7 @@ module Sequel
           check_database_errors { super }
         end
 
+        # Same reason as copy_table: a server error must be a Sequel error.
         def copy_into(table, opts = OPTS)
           check_database_errors { super }
         end
@@ -309,6 +310,7 @@ module Sequel
 
         private
 
+        # The parent returns its own Dataset class, without our overrides.
         def dataset_class_default
           Dataset
         end
@@ -351,6 +353,7 @@ module Sequel
       # Sequel casts by wire type. NodeDB reports some JSON and VECTOR values
       # as text, so a String in a declared column is also cast by DESCRIBE.
       class Dataset < Sequel::Postgres::Dataset
+        # NodeDB sends some declared values as text, which the parent keeps.
         def fetch_rows(sql)
           procs = result_typecast_procs
           super do |row|
@@ -390,7 +393,31 @@ module Sequel
           super(columns, values.map { |r| r.is_a?(Array) ? r.map { |v| db.write_value(v) } : r })
         end
 
+        protected
+
+        # The parent turns a bound or prepared insert into one with RETURNING,
+        # which NodeDB rejects inside a transaction on kv and columnar.
+        def to_prepared_statement(type, *args)
+          return super unless type == :insert && !@opts.has_key?(:returning)
+
+          ::Sequel::Dataset.instance_method(:to_prepared_statement).bind_call(self, type, *args)
+        end
+
+        # The parent adds RETURNING for return: :primary_key. Send a plain
+        # insert, and give nil for each row, as insert does.
+        def _import(columns, values, opts)
+          return super if @opts.has_key?(:returning) || opts[:return] != :primary_key
+
+          super(columns, values, opts.merge(return: nil))
+          Array.new(values.length)
+        end
+
         private
+
+        # A bound insert gets its arguments through execute_dui only.
+        def execute_insert(sql, opts = OPTS, &block)
+          execute_dui(sql, opts, &block)
+        end
 
         # UPDATE and ON CONFLICT DO UPDATE both build SET here.
         def update_sql_values_hash(sql, values)

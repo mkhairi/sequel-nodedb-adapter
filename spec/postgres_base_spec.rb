@@ -1,5 +1,7 @@
 require "spec_helper"
 require "socket"
+require "tmpdir"
+require "sequel/adapters/nodedb/migrator_support"
 
 # Behaviour that comes from the Sequel::Postgres base classes.
 RSpec.describe "Sequel NodeDB on the postgres base classes", :integration do
@@ -272,6 +274,22 @@ RSpec.describe "Sequel NodeDB on the postgres base classes", :integration do
         expect(returned).to be_nil
         expect(ds.order(key.to_sym).select_map(:n)).to eq([1, 2])
       end
+
+      it "sends no RETURNING from bound, prepared and import inserts on #{engine}" do
+        make(engine: engine, columns: ["#{key} TEXT PRIMARY KEY", "n INTEGER"])
+        k = key.to_sym
+        model = model_on(ds)
+        model.plugin :prepared_statements
+        returned = []
+        db.transaction do
+          returned << ds.call(:insert, {i: "a"}, k => :$i, :n => 1)
+          returned << ds.prepare(:insert, :"p_#{name}", k => :$i, :n => :$n).call(i: "b", n: 2)
+          returned << ds.import([k, :n], [["c", 3], ["d", 4]], return: :primary_key)
+          model.create(k => "e", :n => 5)
+        end
+        expect(returned).to eq([nil, nil, [nil, nil]])
+        expect(ds.order(k).select_map([k, :n])).to eq([["a", 1], ["b", 2], ["c", 3], ["d", 4], ["e", 5]])
+      end
     end
 
     it "still returns rows for an explicit returning" do
@@ -414,6 +432,27 @@ RSpec.describe "Sequel NodeDB on the postgres base classes", :integration do
     logged[name.to_sym].insert(id: "a")
     logged[name.to_sym].all
     expect(log.join).to include("INSERT INTO #{name}").and include("SELECT * FROM #{name}")
+  end
+
+  it "runs a migration without a transaction" do
+    log = []
+    logger = Object.new
+    %i[info warn error debug].each { |level| logger.define_singleton_method(level) { |message| log << message } }
+    logged = solo_db
+    logged.loggers << logger
+    ledger = :"#{name}_ledger"
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "20260101000000_make.rb"), <<~RUBY)
+        Sequel.migration do
+          up { create_collection(:#{name}, engine: :document_strict, columns: ["id TEXT PRIMARY KEY"]) }
+        end
+      RUBY
+      Sequel::Adapters::NodeDB::TimestampMigrator.run(logged, dir, table: ledger)
+    end
+    expect(db.collections).to include(name)
+    expect(log.grep(/BEGIN/)).to eq([])
+  ensure
+    db.drop_collection(ledger, if_exists: true)
   end
 
   it "reads the primary key from DESCRIBE" do
