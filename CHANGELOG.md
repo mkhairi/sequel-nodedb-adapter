@@ -15,11 +15,12 @@ This gem is a **stub**. New NodeDB features land first in
 
 ### Security
 
-- A column or table name is quoted unless it holds only letters, digits, `_` and
-  `$`, and starts with a letter or `_`. Before, it went into the SQL as written. A
-  symbol such as `params[:sort].to_sym` ended the statement and ran a second one.
+- A column or table name raises `Sequel::Error` unless it holds only letters,
+  digits, `_` and `$`, and starts with a letter or `_`. A placeholder such as
+  `:$id` is also accepted. Before, it went into the SQL as written. A symbol such
+  as `params[:sort].to_sym` ended the statement and ran a second one.
   This covers datasets, `update` column names and `DB.schema`.
-  `Dataset#with_quote_identifiers(false)` turns the protection off. Names given to
+  `Dataset#with_quote_identifiers(false)` turns the check off. Names given to
   `create_collection`, `drop_collection`, `create_vector_index`,
   `drop_vector_index`, `kv_*` and `search_*` are not checked. Do not build those
   from user input.
@@ -33,8 +34,8 @@ This gem is a **stub**. New NodeDB features land first in
 
 ### Changed
 
-- An SQL fragment given as a symbol, such as `:"count(*)"` or `:"docs.id"`, is
-  now a quoted name. Use `Sequel.lit` or `Sequel[:docs][:id]`.
+- An SQL fragment given as a symbol, such as `:"count(*)"` or `:"docs.id"`, now
+  raises. Use `Sequel.lit` or `Sequel[:docs][:id]`.
 - A Hash or Array given as a value is no longer a condition or a value list.
   `update(flag: {a: 1})` stores JSON text. Use `Sequel.expr(a: 1)`.
 - A one-element Array written to a scalar column is stored as JSON text. Before,

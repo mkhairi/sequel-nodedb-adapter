@@ -316,13 +316,18 @@ module Sequel
           v.to_s
         end
 
-        BARE_IDENTIFIER = /\A[\p{L}_][\p{L}0-9_$]*\z/
+        # A plain name, or a placeholder such as :$id.
+        PLAIN_IDENTIFIER = /\A(?:\$\w+|[\p{L}_][\p{L}0-9_$]*)\z/
 
-        # NodeDB rejects quoted identifiers in several engine clauses, so a
-        # plain name stays bare. Any other name is quoted, because a bare one
-        # can end the statement and start a second one.
+        # NodeDB rejects quoted identifiers in several engine clauses, so names
+        # are emitted bare. Any other name raises. Bare, it can start a second
+        # statement. Quoted, NodeDB reads an unknown column as NULL.
         def quoted_identifier_append(sql, name)
-          BARE_IDENTIFIER.match?(name.to_s) ? sql << name.to_s : super
+          unless PLAIN_IDENTIFIER.match?(name.to_s)
+            raise Sequel::Error, "#{name.to_s.inspect} is not a plain identifier. " \
+                                 "Use Sequel.lit for SQL that you trust"
+          end
+          sql << name.to_s
         end
 
         # Only values are converted. An Array in a filter stays an IN list.

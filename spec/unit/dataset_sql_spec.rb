@@ -54,23 +54,24 @@ RSpec.describe "Dataset SQL (no daemon)" do
       expect(ds.select(:Größe, :"a$b").sql).to eq("SELECT Größe, a$b FROM docs")
     end
 
-    it "quotes any other name, so it cannot start a second statement" do
-      evil = :'n"; DROP COLLECTION docs --'
-      quoted = '"n""; DROP COLLECTION docs --"'
-      expect(ds.order(evil).sql).to eq("SELECT * FROM docs ORDER BY #{quoted}")
-      expect(ds.select(Sequel[:docs][evil]).sql).to eq("SELECT docs.#{quoted} FROM docs")
-      expect(ds.select(Sequel.as(1, evil)).sql).to eq("SELECT 1 AS #{quoted} FROM docs")
-      expect(db[evil].sql).to eq("SELECT * FROM #{quoted}")
-      expect(ds.update_sql(evil.to_s => 1)).to eq("UPDATE docs SET #{quoted} = 1")
-      expect(ds.order(:"n\nx").sql).to eq("SELECT * FROM docs ORDER BY \"n\nx\"")
+    it "keeps a placeholder bare" do
+      expect(ds.where(id: :$id).sql).to eq("SELECT * FROM docs WHERE (id = $id)")
     end
 
-    it "quotes the name in DESCRIBE" do
-      sent = []
-      allow(db).to receive(:execute) { |sql| sent << sql && [] }
-      db.schema_parse_table("docs")
-      db.schema_parse_table("docs; DROP COLLECTION docs")
-      expect(sent).to eq(["DESCRIBE docs", 'DESCRIBE "docs; DROP COLLECTION docs"'])
+    it "raises for any other name in every position" do
+      ['n"; DROP COLLECTION docs --', "n; x", "count(*)", "n DESC", "a.b", "a-b", "n\nx", "$a$", "1a", ""].each do |name|
+        bad = name.to_sym
+        [
+          -> { ds.order(bad).sql },
+          -> { ds.select(Sequel[:docs][bad]).sql },
+          -> { ds.select(Sequel.as(1, bad)).sql },
+          -> { ds.where(bad => 1).sql },
+          -> { ds.insert_sql(name => 1) },
+          -> { ds.update_sql(name => 1) },
+          -> { db[bad].sql },
+          -> { db.schema_parse_table(name) }
+        ].each { |build| expect(&build).to raise_error(Sequel::Error, /not a plain identifier/) }
+      end
     end
   end
 
