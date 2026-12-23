@@ -13,6 +13,12 @@ This gem is a **stub**. New NodeDB features land first in
 
 ## [Unreleased]
 
+## [0.1.0.alpha.12] — 2026-12-23
+
+Tracks NodeDB upstream 0.7.2 at `8cd9ba422`. Requires NodeDB upstream
+`main` at `8cd9ba422` or newer, `nodedb-ruby >= 0.1.0.alpha.17` and Ruby
+4.0 or later.
+
 ### Breaking
 
 - The adapter now builds on Sequel's postgres adapter. It requires `sequel`
