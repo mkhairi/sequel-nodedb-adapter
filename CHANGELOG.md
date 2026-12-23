@@ -110,6 +110,8 @@ time that a daylight saving change repeats or skips has no single answer.
   `update(flag: {a: 1})` stores JSON text. Use `Sequel.expr(a: 1)`.
 - A one-element Array written to a scalar column is stored as JSON text. Before,
   its element was stored.
+- Requires NodeDB upstream `main` at `8cd9ba422` (0.7.2) or newer. Until
+  NodeDB 1.0, this gem supports only the latest NodeDB build.
 
 ### Known limits
 
