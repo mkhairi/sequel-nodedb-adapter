@@ -92,6 +92,9 @@ time that a daylight saving change repeats or skips has no single answer.
   `create_collection`, `drop_collection`, `create_vector_index`,
   `drop_vector_index`, `kv_*` and `search_*` are not checked. Do not build those
   from user input.
+- `ssl_min_protocol_version`, `ssl_max_protocol_version`, `sslcertmode`,
+  `sslsni` and `channel_binding` reach libpq, from the options hash or the URL
+  query. Before, they were ignored.
 
 ### Fixed
 
