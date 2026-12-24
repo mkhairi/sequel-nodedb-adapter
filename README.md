@@ -2,7 +2,7 @@
 
 > ## ⚠️ ALPHA — DO NOT USE IN PRODUCTION
 >
-> Version: **`0.1.0.alpha.14`**. Requires NodeDB **0.7.2**,
+> Version: **`0.1.0.alpha.15`**. Requires NodeDB **0.7.2**,
 > upstream `main` at `6dc90172e` or newer.
 >
 > This adapter is **experimental, incomplete, and unaudited**. It has
@@ -51,7 +51,7 @@ supplies type mapping, schema parsing and SQL builders.
 
 - Ruby 4.0+
 - `sequel` >= 5.106, < 6
-- `nodedb-ruby` >= 0.1.0.alpha.22
+- `nodedb-ruby` >= 0.1.0.alpha.23
 - **NodeDB 0.7.2**, upstream `main` at `6dc90172e` or newer, pgwire on
   `localhost:6432` by default. Until NodeDB 1.0, this gem supports only
   the latest NodeDB build. NodeDB can change its on-disk format between

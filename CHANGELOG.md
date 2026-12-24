@@ -13,6 +13,12 @@ This gem is a **stub**. New NodeDB features land first in
 
 ## [Unreleased]
 
+## [0.1.0.alpha.15] — 2026-12-25
+
+Tracks NodeDB upstream 0.7.2 at `6dc90172e`. Requires NodeDB upstream
+`main` at `6dc90172e` or newer, `nodedb-ruby >= 0.1.0.alpha.23` and Ruby
+4.0 or later.
+
 ### Security
 
 - `fts_search` and `search_vector` on a model ignored the conditions of the
@@ -40,6 +46,7 @@ This gem is a **stub**. New NodeDB features land first in
 
 ### Changed
 
+- Requires `nodedb-ruby >= 0.1.0.alpha.23`.
 - `fts_search` keeps the order of the model's dataset.
 
 ### Documentation
