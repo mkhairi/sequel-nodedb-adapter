@@ -13,6 +13,22 @@ This gem is a **stub**. New NodeDB features land first in
 
 ## [Unreleased]
 
+### Security
+
+- `fts_search` and `search_vector` on a model ignored the conditions of the
+  model's dataset. `Sequel::Model(DB[:posts].where(tenant_id: 1))` returned rows
+  of every tenant. A nullified dataset and a `single_table_inheritance` subclass
+  were ignored too. The same is true for `kv_get`. `kv_delete` deleted rows
+  outside the dataset, and `kv_set` overwrote them. All earlier releases that
+  have the plugins are affected: `0.1.0.alpha.7` to `0.1.0.alpha.14` for
+  `search_vector`, `0.1.0.alpha.8` to `0.1.0.alpha.14` for the others. The
+  helpers now apply the dataset. Upgrade if a model's dataset limits which rows
+  a user can see.
+- **Breaking**: these helpers raise `ArgumentError` when the model's dataset has
+  a limit, an offset, a join, a group, `having`, `distinct`, a compound such as
+  `union`, a CTE, a lock, custom SQL or a custom `from`. `kv_set` raises on a
+  dataset with conditions. Use `db.kv_set`, or `create` with the tenant column.
+
 ### Added
 
 - `insert` with a Hash or no values returns the server-generated id of a
@@ -21,6 +37,15 @@ This gem is a **stub**. New NodeDB features land first in
   collection, also in a transaction. The adapter reads the id from the key's
   sequence with one extra query before the insert, plus a savepoint in a
   transaction. All other inserts still return `nil`.
+
+### Changed
+
+- `fts_search` keeps the order of the model's dataset.
+
+### Documentation
+
+- The `graph_*` helpers work on the whole collection and ignore the conditions
+  of the model's dataset.
 
 ## [0.1.0.alpha.14] — 2026-12-25
 

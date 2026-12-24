@@ -43,7 +43,7 @@ supplies type mapping, schema parsing and SQL builders.
 | Dataset           | Working — insert / select / where / count / update / delete round-trip; plain identifiers emitted bare, any other name raises. Hash, Array and Set values are written as JSON text |
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 158 examples, 0 failures, against a live daemon |
+| Test suite        | `bundle exec rspec` — 175 examples, 0 failures, against a live daemon |
 | NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (latest retest 2026-12-24) |
 | Stability         | **Experimental.** Use the AR adapter for production-shaped work today. |
 
@@ -293,6 +293,32 @@ end
 Post.fts_search("machine learning", limit: 20)  # => [{ "id" => "p1" }, ...]
 Post.fts_search("nural networks", fuzzy: true)
 ```
+
+`fts_search`, `search_vector`, `kv_get` and `kv_delete` apply the conditions of
+the model's dataset:
+
+```ruby
+class TenantPost < Sequel::Model(DB[:posts].where(tenant_id: 1))
+  plugin :nodedb_fts
+  fts_column :body
+end
+TenantPost.fts_search("machine learning")  # rows of tenant 1 only
+```
+
+- `fts_search` keeps the order of the dataset. `search_vector` orders by
+  distance.
+- `filter:` of `search_vector` is raw SQL. Never build it from user input. An
+  unbalanced parenthesis in it can leave the scope.
+- `kv_set` raises `ArgumentError` on a dataset with conditions, because the
+  upsert cannot check that an existing key belongs to the dataset. Use
+  `db.kv_set`, or `create` with the tenant column. `create` raises when the key
+  exists.
+- A dataset with a limit, an offset, a join, a group, `having`, `distinct`, a
+  compound, a CTE, a lock, custom SQL or a custom `from` raises `ArgumentError`
+  in all five helpers.
+- The `graph_*` helpers work on the whole collection and ignore the conditions.
+- The `Database` methods, such as `DB.search_fts(table, ...)`, take a table name
+  and have no scope.
 
 Graph note: libpq prints harmless `could not interpret result from
 server: INSERT EDGE / GRAPH ...` lines to stderr for NodeDB's custom
