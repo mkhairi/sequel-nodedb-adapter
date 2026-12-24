@@ -64,8 +64,9 @@ module Sequel
           false
         end
 
-        # A columnar collection created and written in one transaction can
-        # fail at COMMIT, so migrations run without a transaction.
+        # Migrations run without a transaction. Builds before 6dc90172e failed
+        # at COMMIT for a columnar collection created and written in one
+        # transaction.
         def supports_transactional_ddl?
           false
         end
