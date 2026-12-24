@@ -13,6 +13,15 @@ This gem is a **stub**. New NodeDB features land first in
 
 ## [Unreleased]
 
+### Added
+
+- `insert` with a Hash or no values returns the server-generated id of a
+  `BIGSERIAL` or `SERIAL` primary key when the row gives no value for it. A `nil`
+  key counts as no value. `Model.create` works without an id on such a
+  collection, also in a transaction. The adapter reads the id from the key's
+  sequence with one extra query before the insert, plus a savepoint in a
+  transaction. All other inserts still return `nil`.
+
 ## [0.1.0.alpha.14] — 2026-12-25
 
 Tracks NodeDB upstream 0.7.2 at `6dc90172e`. Requires NodeDB upstream
