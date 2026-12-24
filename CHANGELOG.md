@@ -13,10 +13,14 @@ This gem is a **stub**. New NodeDB features land first in
 
 ## [Unreleased]
 
+## [0.1.0.alpha.14] — 2026-12-25
+
+Tracks NodeDB upstream 0.7.2 at `6dc90172e`. Requires NodeDB upstream
+`main` at `6dc90172e` or newer, `nodedb-ruby >= 0.1.0.alpha.22` and Ruby
+4.0 or later.
+
 ### Changed
 
-- Tracks NodeDB upstream 0.7.2 at `6dc90172e`. Requires NodeDB upstream
-  `main` at `6dc90172e` or newer.
 - On this build, a JSON column on `kv` reads back as written, and `SELECT *`
   after a recreate reports the new columns. Both changes come from the server.
 
