@@ -190,12 +190,12 @@ RSpec.describe "Sequel NodeDB adapter", :integration do
       db.create_collection(name, engine: :kv)
 
       db.kv_set(name, "old", "v1")
-      db.kv_set(name, "old", "v2", ttl: 1)
-      db.kv_set(name, "new", "v1", ttl: 1)
+      db.kv_set(name, "old", "v2", ttl: 5)
+      db.kv_set(name, "new", "v1", ttl: 5)
       db.kv_set(name, "kept", "v1")
 
-      expect(db.kv_get(name, "old")).to eq("v2")
-      sleep 3
+      expect(%w[old new].map { |k| db.kv_get(name, k) }).to eq(%w[v2 v1])
+      sleep 7
       expect(%w[old new kept].map { |k| db.kv_get(name, k) }).to eq([nil, nil, "v1"])
     end
 
