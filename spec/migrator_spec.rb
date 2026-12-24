@@ -74,4 +74,52 @@ RSpec.describe "Sequel::Adapters::NodeDB::TimestampMigrator", :integration do
     expect(db.from(ledger_table).select_order_map(:id)).to eq([])
     expect(current?(target: 0)).to eq(true)
   end
+
+  it "applies the migrations again after a rollback" do
+    run_migrator
+    run_migrator(target: 0)
+    run_migrator
+
+    expect(db.collections).to include(collection_a, collection_b)
+  end
+
+  # When this fails, the server allows it, and supports_transactional_ddl? can
+  # become true.
+  it "cannot create a dropped collection again in a transaction" do
+    collection_c = "seq_migrator_c_#{suffix}"
+    File.write(File.join(migrations_dir, "20260711120200_create_c.rb"), <<~RUBY)
+      Sequel.migration do
+        transaction
+        up { create_collection(:#{collection_c}, engine: :document_strict, columns: ["id TEXT PRIMARY KEY"]) }
+        down { drop_collection(:#{collection_c}) }
+      end
+    RUBY
+    run_migrator
+    run_migrator(target: 20260711120100)
+
+    expect { run_migrator }.to raise_error(Sequel::DatabaseError, /soft-deleted/)
+  ensure
+    db.drop_collection(collection_c, if_exists: true)
+  end
+
+  it "leaves nothing behind when a migration with transaction fails" do
+    collection_c = "seq_migrator_c_#{suffix}"
+    migration_c = "20260711120200_change_c.rb"
+    File.write(File.join(migrations_dir, migration_c), <<~RUBY)
+      Sequel.migration do
+        transaction
+        up do
+          create_collection(:#{collection_c}, engine: :columnar, columns: ["id TEXT PRIMARY KEY"])
+          from(:#{collection_c}).insert(id: "a")
+          raise "boom in migration"
+        end
+      end
+    RUBY
+
+    expect { run_migrator }.to raise_error(RuntimeError, /boom in migration/)
+    expect(db.collections).not_to include(collection_c)
+    expect(db.from(ledger_table).select_order_map(:id)).not_to include(migration_c)
+  ensure
+    db.drop_collection(collection_c, if_exists: true)
+  end
 end

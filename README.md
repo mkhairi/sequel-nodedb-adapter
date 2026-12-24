@@ -43,7 +43,7 @@ supplies type mapping, schema parsing and SQL builders.
 | Dataset           | Working — insert / select / where / count / update / delete round-trip; plain identifiers emitted bare, any other name raises. Hash, Array and Set values are written as JSON text |
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 125 examples, 0 failures, against a live daemon |
+| Test suite        | `bundle exec rspec` — 130 examples, 0 failures, against a live daemon |
 | NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (latest retest 2026-12-24) |
 | Stability         | **Experimental.** Use the AR adapter for production-shaped work today. |
 
@@ -344,9 +344,20 @@ workaround history, retests) live in the
 - **No row locks.** `for_update` and `for_share` take no lock, so
   `Model#lock!` gives no protection. `nowait` and `skip_locked` raise. A
   `lock_style` string with `NOWAIT` or `SKIP LOCKED` does not raise.
-- **Migrations run without a transaction.**
+- **Migrations run without a transaction.** The changes made before an error
+  stay. `UNDROP COLLECTION <name>` restores a dropped collection until the
+  server purges it, or until that name is created again. `transaction` in the
+  `Sequel.migration` block runs that migration in a transaction, so an error
+  before COMMIT leaves no change. Three limits then apply:
+  - NodeDB refuses to create a collection whose name was dropped and not
+    purged yet. The migration fails when it runs again after a rollback.
+  - Do not drop and create the same collection name in one migration.
+  - A unique index on duplicate values raises at COMMIT and creates no index,
+    but the ledger records the migration as applied. A rerun does nothing.
+    Add the index in a new migration.
 - **Cast cache.** `create_collection`, `drop_collection` and Sequel's schema
-  methods clear it. After DDL sent with `DB.run`, create a new `Database`.
+  methods clear it. After DDL sent with `DB.run`, or after a transaction that
+  changed columns and rolled back, create a new `Database`.
 - **Not supported.** `db.indexes`, `db.foreign_key_list`, Regexp filters,
   `copy_table`, `copy_into`, `insert_conflict(update_where:)`, and the
   `synchronous:` and `deferrable:` transaction options all raise. `listen` and
