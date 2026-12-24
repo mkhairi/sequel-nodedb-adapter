@@ -87,6 +87,24 @@ RSpec.describe "Sequel NodeDB on the postgres base classes", :integration do
     it "ignores drop_vector_index for a missing index" do
       expect { db.drop_vector_index("idx_#{name}_none") }.not_to raise_error
     end
+
+    it "keeps the transaction usable after drop_vector_index for a missing index" do
+      make
+      db.transaction do
+        db.drop_vector_index("idx_#{name}_none")
+        ds.insert(id: "a")
+      end
+      expect(ds.select_map(:id)).to eq(["a"])
+    end
+
+    it "removes an existing index with drop_vector_index" do
+      make(columns: ["id TEXT PRIMARY KEY", "emb VECTOR(2)"])
+      create = -> { db.create_vector_index("idx_#{name}", on: name, column: :emb, dim: 2) }
+      create.call
+      db.drop_vector_index("idx_#{name}")
+      expect(&create).not_to raise_error
+      db.drop_vector_index("idx_#{name}")
+    end
   end
 
   %i[document_strict columnar].each do |engine|

@@ -64,9 +64,9 @@ module Sequel
           false
         end
 
-        # Migrations run without a transaction. Builds before 6dc90172e failed
-        # at COMMIT for a columnar collection created and written in one
-        # transaction.
+        # Migrations run without a transaction. In one, NodeDB refuses to create
+        # a collection whose name was dropped and not purged yet, so a migration
+        # fails when it runs again after a rollback.
         def supports_transactional_ddl?
           false
         end
@@ -231,9 +231,7 @@ module Sequel
         end
 
         def drop_vector_index(index_name)
-          execute("DROP VECTOR INDEX #{index_name}")
-        rescue Sequel::DatabaseError => e
-          raise unless e.message.include?("does not exist")
+          execute("DROP VECTOR INDEX IF EXISTS #{index_name}")
         end
 
         # ---- NodeDB engine helpers ----------------------------------
