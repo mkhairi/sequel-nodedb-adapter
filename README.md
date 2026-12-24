@@ -2,8 +2,8 @@
 
 > ## ⚠️ ALPHA — DO NOT USE IN PRODUCTION
 >
-> Version: **`0.1.0.alpha.12`**. Requires NodeDB **0.7.2**,
-> upstream `main` at `8cd9ba422` or newer.
+> Version: **`0.1.0.alpha.13`**. Requires NodeDB **0.7.2**,
+> upstream `main` at `c813428a0` or newer.
 >
 > This adapter is **experimental, incomplete, and unaudited**. It has
 > **never been used or tested in any production environment**. Core
@@ -44,15 +44,15 @@ supplies type mapping, schema parsing and SQL builders.
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
 | Test suite        | `bundle exec rspec` — 125 examples, 0 failures, against a live daemon |
-| NodeDB versions   | **0.7.2**, `main` at `8cd9ba422` or newer (latest retest 2026-12-23) |
+| NodeDB versions   | **0.7.2**, `main` at `c813428a0` or newer (latest retest 2026-12-24) |
 | Stability         | **Experimental.** Use the AR adapter for production-shaped work today. |
 
 ## Requirements
 
 - Ruby 4.0+
 - `sequel` >= 5.106, < 6
-- `nodedb-ruby` >= 0.1.0.alpha.17
-- **NodeDB 0.7.2**, upstream `main` at `8cd9ba422` or newer, pgwire on
+- `nodedb-ruby` >= 0.1.0.alpha.22
+- **NodeDB 0.7.2**, upstream `main` at `c813428a0` or newer, pgwire on
   `localhost:6432` by default. Until NodeDB 1.0, this gem supports only
   the latest NodeDB build. NodeDB can change its on-disk format between
   builds, so start with a fresh data directory.
@@ -327,7 +327,7 @@ history keeps the record). Canonical per-bug records (reproductions,
 workaround history, retests) live in the
 [AR adapter issue tracker][ar-bugs]; the user-facing summary is
 [KNOWN_ISSUES.md][ar-known]. Last retested:
-**2026-12-23** against upstream `main` at `8cd9ba422`.
+**2026-12-24** against upstream `main` at `c813428a0`.
 
 [ar-bugs]: https://github.com/mkhairi/activerecord-nodedb-adapter/issues?q=%22%5Bupstream%3ANodeDB%5D%22
 [ar-known]: https://github.com/mkhairi/activerecord-nodedb-adapter/blob/main/docs/KNOWN_ISSUES.md
