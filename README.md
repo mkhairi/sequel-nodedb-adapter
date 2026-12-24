@@ -43,7 +43,7 @@ supplies type mapping, schema parsing and SQL builders.
 | Dataset           | Working — insert / select / where / count / update / delete round-trip; plain identifiers emitted bare, any other name raises. Hash, Array and Set values are written as JSON text |
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 130 examples, 0 failures, against a live daemon |
+| Test suite        | `bundle exec rspec` — 158 examples, 0 failures, against a live daemon |
 | NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (latest retest 2026-12-24) |
 | Stability         | **Experimental.** Use the AR adapter for production-shaped work today. |
 
@@ -148,15 +148,36 @@ inside `Sequel.lit` is not detected, and takes the cast of a column with that
 name. `JSON` columns read as JSON text. The adapter emits plain names bare. Any
 other name raises.
 
-`insert` returns `nil`, also when bound or prepared. So does each row of
-`import(..., return: :primary_key)`. NodeDB rejects `RETURNING` inside a
-transaction on `kv` and `columnar`. Use `returning(...)` outside a transaction
-to get rows.
+`insert` with a Hash or no values returns the new id when the collection has one
+`BIGSERIAL` or `SERIAL` primary key and the row gives no value for it. A `nil`
+key counts as no value.
+
+```ruby
+DB.create_collection(:notes, engine: :document_strict,
+  columns: ["id BIGSERIAL PRIMARY KEY", "body TEXT"])
+DB[:notes].insert(body: "hello")   # => 1
+```
+
+The adapter sends one extra query, `SELECT nextval(...)`, before each such
+insert. In a transaction it also sends a savepoint and its release. The first
+Hash insert into a table also sends one `DESCRIBE`. A role with only the `WRITE`
+grant cannot call `nextval`. Its insert still works and returns `nil`.
+
+Every other insert returns `nil`: a row with an explicit key, a `TEXT` key, an
+Array of values, `insert_conflict`, and bound or prepared inserts.
+`multi_insert` gives no ids, and `import(..., return: :primary_key)` gives `nil`
+for each row. NodeDB rejects `RETURNING` inside a transaction on `kv`,
+`columnar`, `spatial`, `timeseries` and `vector`. Use `returning(...)` outside a
+transaction to get rows.
 
 `Sequel::Model` writes work: `save` and `destroy` check the affected-row
-count NodeDB reports. NodeDB returns no generated id, so a model sets its
-primary key before `create` (for example `unrestrict_primary_key` plus an
-explicit `id:`, or a `before_create` hook that assigns a UUID).
+count NodeDB reports. `create` without an id works for a `BIGSERIAL` or `SERIAL`
+primary key. For a role that cannot call `nextval`, `create` raises
+`Record not found`, or a permission error if the role has no `READ` grant on the
+collection. For any other key, the model must set it before `create` (for
+example `unrestrict_primary_key` plus an explicit `id:`, or a `before_create`
+hook that assigns a UUID). The same applies to a model with Sequel's
+`prepared_statements` plugin, because a prepared insert returns `nil`.
 
 ### Timestamps
 
@@ -355,7 +376,7 @@ workaround history, retests) live in the
   - A unique index on duplicate values raises at COMMIT and creates no index,
     but the ledger records the migration as applied. A rerun does nothing.
     Add the index in a new migration.
-- **Cast cache.** `create_collection`, `drop_collection` and Sequel's schema
+- **Cast and key cache.** `create_collection`, `drop_collection` and Sequel's schema
   methods clear it. After DDL sent with `DB.run`, or after a transaction that
   changed columns and rolled back, create a new `Database`.
 - **Not supported.** `db.indexes`, `db.foreign_key_list`, Regexp filters,
@@ -370,14 +391,6 @@ workaround history, retests) live in the
   `nodedb_vector` / `nodedb_graph` / `nodedb_timeseries` /
   `nodedb_kv` / `nodedb_fts` plugins; anything else via
   `DB.fetch("SHOW MEMORY").all` and the `NodeDB::SQL::*` builders.
-
-## Roadmap
-
-The adapter exists today to keep the Sequel community in sync with the AR
-adapter's surface area. The Sequel-native DSL (plugins for vector, graph,
-timeseries, …) lands next, followed by a dedicated test suite. Until then,
-new NodeDB features are validated through `activerecord-nodedb-adapter` and
-mirrored here.
 
 ## License
 

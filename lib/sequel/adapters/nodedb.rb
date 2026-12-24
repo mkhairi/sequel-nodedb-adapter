@@ -87,7 +87,8 @@ module Sequel
         end
 
         # Sequel adds RETURNING to every INSERT. NodeDB rejects it inside a
-        # transaction on kv and columnar, so insert returns nil.
+        # transaction on kv, columnar, spatial, timeseries and vector.
+        # Dataset#insert reads a generated id from the key's sequence instead.
         def dataset
           super.disable_insert_returning
         end
@@ -163,6 +164,37 @@ module Sequel
           raise # the query must report the lost connection once
         rescue Sequel::Error
           {}
+        end
+
+        # [key column, sequence name] for a table whose one primary key is an
+        # integer from a sequence, such as BIGSERIAL. [] for any other table. A
+        # TEXT key stores the number as text, so it is not included. Errors are
+        # handled as in typecast_procs. Public for Dataset. Not a supported API.
+        def generated_key(table)
+          @generated_keys[table] ||= begin
+            keys = transaction(savepoint: :only) { schema(table) }.select { |_, info| info[:primary_key] }
+            column, info = keys.first if keys.length == 1
+            sequence = info[:nodedb_type].to_s[/DEFAULT nextval\('(.+)'\)\z/i, 1] if info && info[:type] == :integer
+            sequence ? [column, sequence.gsub("''", "'")] : []
+          end
+        rescue Sequel::DatabaseDisconnectError
+          raise
+        rescue Sequel::Error
+          []
+        end
+
+        # The next value of a sequence, or nil when the server refuses. A role
+        # with only the WRITE grant can insert but cannot call nextval. The
+        # savepoint keeps the caller's transaction usable. Public for Dataset.
+        # Not a supported API.
+        def next_sequence_value(sequence, server)
+          transaction(savepoint: :only, server: server) do
+            dataset.server(server || :default).get(Sequel.function(:nextval, sequence))
+          end
+        rescue Sequel::DatabaseDisconnectError
+          raise
+        rescue Sequel::DatabaseError
+          nil
         end
 
         # Rows as String-keyed Hashes of wire text. Sequel's execute clears
@@ -317,12 +349,13 @@ module Sequel
         end
 
         # NodeDB stores a timestamp as UTC. Its text has no offset, or +00.
-        # The cast cache is created here because a frozen Database cannot
-        # assign it later.
+        # The caches are created here because a frozen Database cannot assign
+        # them later.
         def adapter_initialize
           super
           self.timezone = :utc
           @typecast_procs = {}
+          @generated_keys = {}
         end
 
         # The parent's connect defaults to a unix socket and port 5432, and
@@ -343,6 +376,7 @@ module Sequel
         # Sequel calls this after its own DDL, such as drop_table.
         def remove_cached_schema(table)
           @typecast_procs.clear
+          @generated_keys.clear
           super
         end
 
@@ -383,6 +417,23 @@ module Sequel
           sql << name.to_s
         end
 
+        # Returns the id that the server generates for a BIGSERIAL or SERIAL
+        # primary key. NodeDB rejects RETURNING inside a transaction on kv,
+        # columnar, spatial, timeseries and vector, so the id comes from the
+        # key's sequence first.
+        # Any other insert returns nil, or rows with an explicit returning.
+        def insert(*values)
+          row, column, sequence = generated_key_insert(values)
+          return super unless sequence
+
+          db.synchronize(@opts[:server]) do
+            id = db.next_sequence_value(sequence, @opts[:server])
+            # Without an id, the server generates one or raises its own error.
+            id ? super(row.merge(column => id)) : super(*values)
+            id
+          end
+        end
+
         # Only values are converted. An Array in a filter stays an IN list.
         def insert_sql(*values)
           case values
@@ -420,6 +471,27 @@ module Sequel
         end
 
         private
+
+        # [row without the key, key column, sequence name], or nil when insert
+        # must not generate the id. A bound or prepared insert also calls insert.
+        # NodeDB folds a column name and rejects a nil key, so ID is the key
+        # and nil is no value.
+        def generated_key_insert(values)
+          return if %i[returning sql insert_conflict prepared_type join].any? { |opt| @opts.has_key?(opt) }
+
+          from = @opts[:from]
+          return unless from && from.length == 1 && from.first.is_a?(Symbol)
+
+          row = values.empty? ? {} : values.first
+          return unless values.length < 2 && row.is_a?(Hash)
+          return unless row.each_key.all? { |k| k.is_a?(Symbol) || k.instance_of?(String) }
+
+          column, sequence = db.generated_key(from.first)
+          return unless sequence
+
+          given, rest = row.partition { |k, _| k.to_s.casecmp?(column.to_s) }
+          [rest.to_h, column, sequence] if given.all? { |_, v| v.nil? }
+        end
 
         # A bound insert gets its arguments through execute_dui only.
         def execute_insert(sql, opts = OPTS, &block)
