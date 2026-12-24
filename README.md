@@ -3,7 +3,7 @@
 > ## ⚠️ ALPHA — DO NOT USE IN PRODUCTION
 >
 > Version: **`0.1.0.alpha.13`**. Requires NodeDB **0.7.2**,
-> upstream `main` at `c813428a0` or newer.
+> upstream `main` at `6dc90172e` or newer.
 >
 > This adapter is **experimental, incomplete, and unaudited**. It has
 > **never been used or tested in any production environment**. Core
@@ -44,7 +44,7 @@ supplies type mapping, schema parsing and SQL builders.
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
 | Test suite        | `bundle exec rspec` — 125 examples, 0 failures, against a live daemon |
-| NodeDB versions   | **0.7.2**, `main` at `c813428a0` or newer (latest retest 2026-12-24) |
+| NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (latest retest 2026-12-24) |
 | Stability         | **Experimental.** Use the AR adapter for production-shaped work today. |
 
 ## Requirements
@@ -52,7 +52,7 @@ supplies type mapping, schema parsing and SQL builders.
 - Ruby 4.0+
 - `sequel` >= 5.106, < 6
 - `nodedb-ruby` >= 0.1.0.alpha.22
-- **NodeDB 0.7.2**, upstream `main` at `c813428a0` or newer, pgwire on
+- **NodeDB 0.7.2**, upstream `main` at `6dc90172e` or newer, pgwire on
   `localhost:6432` by default. Until NodeDB 1.0, this gem supports only
   the latest NodeDB build. NodeDB can change its on-disk format between
   builds, so start with a fresh data directory.
@@ -327,7 +327,7 @@ history keeps the record). Canonical per-bug records (reproductions,
 workaround history, retests) live in the
 [AR adapter issue tracker][ar-bugs]; the user-facing summary is
 [KNOWN_ISSUES.md][ar-known]. Last retested:
-**2026-12-24** against upstream `main` at `c813428a0`.
+**2026-12-24** against upstream `main` at `6dc90172e`.
 
 [ar-bugs]: https://github.com/mkhairi/activerecord-nodedb-adapter/issues?q=%22%5Bupstream%3ANodeDB%5D%22
 [ar-known]: https://github.com/mkhairi/activerecord-nodedb-adapter/blob/main/docs/KNOWN_ISSUES.md
@@ -344,19 +344,13 @@ workaround history, retests) live in the
 - **No row locks.** `for_update` and `for_share` take no lock, so
   `Model#lock!` gives no protection. `nowait` and `skip_locked` raise. A
   `lock_style` string with `NOWAIT` or `SKIP LOCKED` does not raise.
-- **Migrations run without a transaction.** A columnar collection created
-  and written in one transaction can fail at COMMIT.
+- **Migrations run without a transaction.**
 - **Cast cache.** `create_collection`, `drop_collection` and Sequel's schema
   methods clear it. After DDL sent with `DB.run`, create a new `Database`.
-- **`SELECT *` after a recreate.** NodeDB can report the old column list to
-  an open connection. Call `DB.disconnect` after you recreate a collection.
 - **Not supported.** `db.indexes`, `db.foreign_key_list`, Regexp filters,
   `copy_table`, `copy_into`, `insert_conflict(update_where:)`, and the
   `synchronous:` and `deferrable:` transaction options all raise. `listen` and
   `notify` are untested.
-- **JSON columns on `kv`.** NodeDB stores the JSON text as a JSON string, so
-  a Hash reads back double-encoded. Use `document_strict` or `columnar` for
-  JSON columns, or parse the value twice.
 - **Migrator version tracking is TimestampMigrator-only.** Use
   `Sequel::Adapters::NodeDB::TimestampMigrator.run` (see Migrator version
   tracking above). The stock `Sequel::Migrator.run` keeps a different
