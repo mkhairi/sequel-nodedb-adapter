@@ -13,6 +13,9 @@ module Sequel
     #   SocialNode.graph_traverse(from: "alice", depth: 2)
     #   SocialNode.graph_stats
     #
+    # The helpers work on the nodes and edges of the whole collection. They
+    # ignore the conditions of the model's dataset.
+    #
     # Note: libpq prints harmless "could not interpret result from
     # server: INSERT EDGE / GRAPH ..." lines to stderr for NodeDB's
     # custom command tags; the statements succeed regardless.

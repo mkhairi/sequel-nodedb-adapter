@@ -2,6 +2,7 @@ require "sequel"
 require "sequel/adapters/postgres"
 require "json"
 require "nodedb"
+require_relative "nodedb/row_scope"
 
 # Sequel adapter for NodeDB.
 #

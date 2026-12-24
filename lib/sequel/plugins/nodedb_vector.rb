@@ -19,8 +19,14 @@ module Sequel
         end
 
         # Array of { "id" => ..., "surrogate" => ..., "distance" => ... }.
-        # Delegates to Database#search_vector.
+        # Delegates to Database#search_vector. The search applies the
+        # conditions of the model's dataset. The distance replaces its order.
         def search_vector(column, embedding, limit: 10, filter: nil)
+          scope = Adapters::NodeDB::RowScope.check(dataset, :search_vector, limit_argument: true)
+          if (conditions = scope.opts[:where])
+            # The parentheses keep a literal OR in each part apart.
+            filter = ["(#{scope.literal(conditions)})", filter && "((#{filter}))"].compact.join(" AND ")
+          end
           db.search_vector(table_name, column, embedding, limit: limit, filter: filter)
         end
       end
