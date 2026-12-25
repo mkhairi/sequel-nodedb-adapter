@@ -223,6 +223,32 @@ DB.run("CREATE RETENTION POLICY metrics_7d ON metrics (RAW RETAIN '7d') " \
        "WITH (EVAL_INTERVAL = '1h')")
 ```
 
+### CRDT collections
+
+`engine_options: {crdt: true}` makes a document collection a CRDT collection.
+The last write to a row wins. Sync with devices is outside this gem.
+
+```ruby
+DB.create_collection(:notes, engine: :document_strict,
+  columns: ["id TEXT PRIMARY KEY", "title TEXT", "body TEXT"],
+  engine_options: {crdt: true})
+
+DB[:notes].insert(id: "a", title: "first", body: "text")
+DB[:notes].insert(id: "a", title: "second")   # no error
+DB[:notes].first(id: "a")                     # => {id: "a", title: "second", body: nil}
+```
+
+**Warning:** an insert with an id that exists replaces the whole row. Columns
+that you do not give become NULL. Use a new id for each row.
+
+- `insert_conflict` and `insert_ignore` raise.
+- `update` and `delete` raise without a condition on the primary key.
+- A write in a transaction that breaks a unique index raises
+  `Sequel::UniqueConstraintViolation` at COMMIT. The whole transaction rolls
+  back.
+
+Do not create a unique index on a CRDT collection.
+
 ### Migrator version tracking
 
 ```ruby

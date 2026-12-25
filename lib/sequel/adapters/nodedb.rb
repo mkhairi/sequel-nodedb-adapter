@@ -342,7 +342,26 @@ module Sequel
           )).map { |row| {"id" => row["id"]} }
         end
 
+        # NodeDB reports a unique violation at the COMMIT of a write to a CRDT
+        # collection as a serialization failure. The text is matched from its
+        # start, because a message can hold a value that the user chose.
+        UNIQUE_VIOLATION_AT_COMMIT = Regexp.new(
+          "\\AERROR: +write refused without applying, retry: " \
+          "the committed redo record failed part way through its install and every write of it was rolled back: " \
+          'RejectedConstraint \{ constraint: "unique",'
+        )
+        private_constant :UNIQUE_VIOLATION_AT_COMMIT
+
         private
+
+        def database_specific_error_class(exception, opts)
+          if database_exception_sqlstate(exception, opts) == "40001" &&
+              UNIQUE_VIOLATION_AT_COMMIT.match?(exception.message)
+            return Sequel::UniqueConstraintViolation
+          end
+
+          super
+        end
 
         # The parent returns its own Dataset class, without our overrides.
         def dataset_class_default

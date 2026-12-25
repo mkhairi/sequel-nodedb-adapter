@@ -13,6 +13,16 @@ This gem is a **stub**. New NodeDB features land first in
 
 ## [Unreleased]
 
+### Added
+
+- The README lists which calls work on a CRDT collection.
+
+### Fixed
+
+- A unique violation in a transaction on a CRDT collection raises
+  `Sequel::UniqueConstraintViolation`. It raised `Sequel::SerializationFailure`,
+  which tells a caller to retry, and the retry fails again.
+
 ## [0.1.0.alpha.15] — 2026-12-25
 
 Tracks NodeDB upstream 0.7.2 at `6dc90172e`. Requires NodeDB upstream
