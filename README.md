@@ -2,7 +2,7 @@
 
 > ## ⚠️ ALPHA — DO NOT USE IN PRODUCTION
 >
-> Version: **`0.1.0.alpha.16`**. Requires NodeDB **0.7.2**,
+> Version: **`0.1.0.alpha.17`**. Requires NodeDB **0.7.2**,
 > upstream `main` at `6dc90172e` or newer.
 >
 > This adapter is **experimental, incomplete, and unaudited**. It has
@@ -44,7 +44,7 @@ supplies type mapping, schema parsing and SQL builders.
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
 | Test suite        | `bundle exec rspec` — 200 examples, 0 failures, against a live daemon |
-| NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (suite last run 2026-12-25 on `9d7f4d910`) |
+| NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (suite last run 2026-12-26 on `9d7f4d910`) |
 | Stability         | **Experimental.** The AR adapter is alpha too, and has the wider feature set. |
 
 ## Requirements
@@ -394,9 +394,16 @@ Graph helpers:
   String, a Symbol, or an Array or Set of them. An empty list raises.
 - `depth:` and `max_depth:` must be non-negative Integers.
 - `graph_path` returns the shortest path that follows the edge direction from
-  `from:` to `to:`. `[]` means that no path fits inside `max_depth:`.
+  `from:` to `to:`. `[]` means that no path fits inside `max_depth:`. `[]` also
+  means that `from:` and `to:` differ and one of them has no edge in the
+  collection.
 - A `weight` other than 1.0 on a crossed edge makes it a weighted search.
 - A `BigDecimal` or `Rational` weight goes out as a Float. It must be finite.
+- The server limits `depth:` and `max_depth:` with the tenant quota
+  `max_graph_depth`, 10 on a fresh server. A larger value raises
+  `Sequel::DatabaseError`.
+- The server stops a walk at 100,000 nodes by default (`max_visited`).
+  `graph_traverse` then returns the nodes it has, and `graph_path` returns `[]`.
 
 Graph note: libpq prints harmless `could not interpret result from
 server: INSERT EDGE / GRAPH ...` lines to stderr for NodeDB's custom
@@ -452,7 +459,7 @@ history keeps the record). Canonical per-bug records (reproductions,
 workaround history, retests) live in the
 [AR adapter issue tracker][ar-bugs]; the user-facing summary is
 [KNOWN_ISSUES.md][ar-known]. The full suite last passed on
-**2026-12-25** against upstream `main` at `9d7f4d910`. The known issues
+**2026-12-26** against upstream `main` at `9d7f4d910`. The known issues
 were not retested one by one on that build.
 
 [ar-bugs]: https://github.com/mkhairi/activerecord-nodedb-adapter/issues?q=%22%5Bupstream%3ANodeDB%5D%22
@@ -469,6 +476,10 @@ were not retested one by one on that build.
   `engine: :document_strict` for typed columns.
 - **No `count` over a spatial filter.** `count` with `within_distance` or
   `bbox_filter` raises `Sequel::DatabaseError`. Use `select_map(:id).size`.
+- **Self-joins need two aliases on older builds.** On NodeDB builds before
+  `9d7f4d910`, released 0.7.2 included, a join of a collection to itself can
+  return wrong rows without an error when the first side has no alias. Give both
+  sides an alias.
 - **No row locks.** `for_update` and `for_share` take no lock, so
   `Model#lock!` gives no protection. `nowait` and `skip_locked` raise. A
   `lock_style` string with `NOWAIT` or `SKIP LOCKED` does not raise.
