@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Pre-`1.0` alpha line: APIs may change between alpha releases without
 deprecation. Bump `N` in `0.1.0.alpha.N` for any user-visible change.
 
-This gem is a **stub**. New NodeDB features land first in
+New NodeDB features land first in
 `activerecord-nodedb-adapter` and mirror here.
 
 ## [Unreleased]
@@ -16,12 +16,15 @@ This gem is a **stub**. New NodeDB features land first in
 ### Added
 
 - The README lists which calls work on a CRDT collection.
+- The README shows how to use a spatial collection. It lists the `count` limit
+  as a known issue.
 
 ### Fixed
 
 - A unique violation in a transaction on a CRDT collection raises
   `Sequel::UniqueConstraintViolation`. It raised `Sequel::SerializationFailure`,
   which tells a caller to retry, and the retry fails again.
+- The README called the ActiveRecord adapter production-ready. It is alpha.
 
 ## [0.1.0.alpha.15] — 2026-12-25
 
