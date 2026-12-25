@@ -13,6 +13,12 @@ New NodeDB features land first in
 
 ## [Unreleased]
 
+## [0.1.0.alpha.17] — 2026-12-26
+
+Tracks NodeDB upstream 0.7.2 at `9d7f4d910`. Requires NodeDB upstream
+`main` at `6dc90172e` or newer, `nodedb-ruby >= 0.1.0.alpha.23` and Ruby
+4.0 or later.
+
 ### Added
 
 - `graph_path(from:, to:, type:, max_depth:)` returns the node ids of the
@@ -37,6 +43,11 @@ New NodeDB features land first in
 - A `BigDecimal` or `Rational` `weight` goes out as a number. NodeDB reads the
   text form as 1.0, so a path search can pick the wrong path. Insert an edge
   again to store its weight as a number.
+
+### Documentation
+
+- The README lists the server limits on graph walks, and a known issue: a join of
+  a collection to itself can return wrong values when the first side has no alias.
 
 ## [0.1.0.alpha.16] — 2026-12-25
 
