@@ -1,4 +1,5 @@
 require "spec_helper"
+require "bigdecimal"
 
 RSpec.describe "Sequel NodeDB model plugins", :integration do
   let(:db) { NodedbSequelHelper.db }
@@ -73,6 +74,151 @@ RSpec.describe "Sequel NodeDB model plugins", :integration do
       expect { model.graph_traverse(from: "x", direction: :sideways) }
         .to raise_error(ArgumentError, /direction/)
       expect(db).not_to have_received(:execute)
+    end
+    context "with a graph collection" do
+      let(:model) do
+        db.create_collection(name, engine: :document_strict, columns: ["id TEXT PRIMARY KEY"])
+        Sequel::Model(db[name.to_sym]).tap { |m| m.plugin :nodedb_graph }
+      end
+
+      def edges(*list, type: "knows")
+        list.each { |from, to| model.graph_insert_edge(from: from, to: to, type: type) }
+      end
+
+      def expect_no_query
+        allow(db).to receive(:execute).and_call_original
+        yield
+        expect(db).not_to have_received(:execute)
+      end
+
+      it "takes the pk of a model instance as a node id" do
+        db.execute("INSERT INTO #{model.table_name} (id) VALUES ('alice'), ('bob')")
+        alice, bob = model["alice"], model["bob"]
+        model.graph_insert_edge(from: alice, to: bob, type: "knows")
+
+        expect(model.graph_traverse(from: alice)).to contain_exactly("bob")
+        expect(model.graph_path(from: alice, to: bob)).to eq(%w[alice bob])
+
+        model.graph_delete_edge(from: alice, to: bob, type: "knows")
+        expect(model.graph_traverse(from: "alice")).to eq([])
+      end
+
+      it "rejects a nil, blank or foreign node id before querying" do
+        other = Sequel::Model(db[:"other_#{name}"].with_extend { def columns = [:id] })
+        foreign = other.load(id: "x")
+        composite = Class.new(Sequel::Model(db[model.table_name])) { set_primary_key [:a, :b] }
+
+        expect_no_query do
+          [nil, "", "  ", foreign, model.new, composite.load(a: 1, b: 2)].each do |bad|
+            expect { model.graph_insert_edge(from: bad, to: "b", type: "t") }.to raise_error(ArgumentError, /node/)
+            expect { model.graph_insert_edge(from: "a", to: bad, type: "t") }.to raise_error(ArgumentError, /node/)
+            expect { model.graph_delete_edge(from: bad, to: "b", type: "t") }.to raise_error(ArgumentError, /node/)
+            expect { model.graph_traverse(from: bad) }.to raise_error(ArgumentError, /node/)
+            expect { model.graph_path(from: "a", to: bad) }.to raise_error(ArgumentError, /node/)
+          end
+        end
+      end
+
+      it "rejects a nil or blank edge type before querying" do
+        model
+        expect_no_query do
+          [nil, "", " "].each do |bad|
+            expect { model.graph_insert_edge(from: "a", to: "b", type: bad) }.to raise_error(ArgumentError, /type/)
+            expect { model.graph_delete_edge(from: "a", to: "b", type: bad) }.to raise_error(ArgumentError, /type/)
+          end
+        end
+      end
+
+      it "rejects a depth that is not a non-negative Integer" do
+        model
+        expect_no_query do
+          [nil, -1, 1.5, "2"].each do |bad|
+            expect { model.graph_traverse(from: "a", depth: bad) }.to raise_error(ArgumentError, /depth/)
+            expect { model.graph_path(from: "a", to: "b", max_depth: bad) }.to raise_error(ArgumentError, /max_depth/)
+          end
+        end
+      end
+
+      it "rejects an edge type that is not a String or Symbol before querying" do
+        model
+        expect_no_query do
+          [{knows: 1}, ["knows", ["likes"]], false, 1].each do |bad|
+            expect { model.graph_insert_edge(from: "a", to: "b", type: bad) }.to raise_error(ArgumentError, /edge type/)
+            expect { model.graph_delete_edge(from: "a", to: "b", type: bad) }.to raise_error(ArgumentError, /edge type/)
+            expect { model.graph_traverse(from: "a", type: bad) }.to raise_error(ArgumentError, /edge type/)
+            expect { model.graph_path(from: "a", to: "b", type: bad) }.to raise_error(ArgumentError, /edge type/)
+          end
+        end
+      end
+
+      it "takes a Set of edge types" do
+        edges(%w[a b])
+        edges(%w[a d], type: "likes")
+        edges(%w[a e], type: "blocks")
+
+        expect(model.graph_traverse(from: "a", type: Set["knows", :likes])).to contain_exactly("b", "d")
+      end
+
+      it "returns [] for depth 0" do
+        edges(%w[a b])
+
+        expect(model.graph_traverse(from: "a", depth: 0)).to eq([])
+      end
+
+      {"BigDecimal" => ->(n) { BigDecimal(n) }, "Rational" => ->(n) { Rational(n) }}.each do |klass, cast|
+        it "sends a #{klass} weight as a number" do
+          heavy = {"weight" => cast.call("1.5")}
+          model.graph_insert_edge(from: "a", to: "d", type: "r", properties: heavy)
+          model.graph_insert_edge(from: "a", to: "m", type: "r", properties: {weight: cast.call("0.6")})
+          model.graph_insert_edge(from: "m", to: "d", type: "r", properties: {weight: cast.call("0.6")})
+
+          expect(model.graph_path(from: "a", to: "d")).to eq(%w[a m d])
+          expect(heavy["weight"]).to be_a(cast.call("1.5").class)
+        end
+      end
+
+      it "rejects a weight that is not a finite number before querying" do
+        model
+        expect_no_query do
+          [BigDecimal("NaN"), BigDecimal("Infinity"), BigDecimal("1e400"), Rational(10**400)].each do |bad|
+            expect { model.graph_insert_edge(from: "a", to: "b", type: "r", properties: {weight: bad}) }
+              .to raise_error(ArgumentError, /weight must be finite/)
+          end
+        end
+      end
+
+      it "filters traverse by edge type" do
+        edges(%w[a b], %w[b c])
+        edges(%w[a d], type: "likes")
+        edges(%w[a e], type: "blocks")
+
+        expect(model.graph_traverse(from: "a", depth: 3, type: "knows")).to contain_exactly("b", "c")
+        expect(model.graph_traverse(from: "a", depth: 3, type: :likes)).to contain_exactly("d")
+        expect(model.graph_traverse(from: "a", depth: 3, type: ["knows", :likes])).to contain_exactly("b", "c", "d")
+      end
+
+      it "rejects an empty or blank type filter before querying" do
+        model
+        expect_no_query do
+          [[], "", ["knows", nil]].each do |bad|
+            expect { model.graph_traverse(from: "a", type: bad) }.to raise_error(ArgumentError, /type/)
+            expect { model.graph_path(from: "a", to: "b", type: bad) }.to raise_error(ArgumentError, /type/)
+          end
+        end
+      end
+
+      it "returns the path as node ids, or [] when there is none" do
+        edges(%w[a b], %w[b d])
+        edges(%w[a c], %w[c d], type: "likes")
+        edges(%w[a x], type: "blocks")
+
+        expect(model.graph_path(from: "a", to: "d", type: "knows")).to eq(%w[a b d])
+        expect(model.graph_path(from: "a", to: "d", type: :likes)).to eq(%w[a c d])
+        expect(model.graph_path(from: "a", to: "d", type: %w[knows likes]).length).to eq(3)
+        expect(model.graph_path(from: "a", to: "d", max_depth: 1)).to eq([])
+        expect(model.graph_path(from: "a", to: "x", type: "knows")).to eq([])
+        expect(model.graph_path(from: "d", to: "a")).to eq([])
+      end
     end
   end
 

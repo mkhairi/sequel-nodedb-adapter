@@ -13,6 +13,31 @@ New NodeDB features land first in
 
 ## [Unreleased]
 
+### Added
+
+- `graph_path(from:, to:, type:, max_depth:)` returns the node ids of the
+  shortest path, or `[]` when no path fits inside `max_depth:`. A `weight` other
+  than 1.0 on a crossed edge makes it a weighted search.
+- `graph_traverse` takes `type:`, one edge type or an Array of them.
+- The graph helpers take a model instance as a node id and use its primary key.
+
+### Changed
+
+- **Breaking**: the graph helpers raise `ArgumentError` for a nil or blank node
+  id, and for an instance of a model of another table or with a composite
+  primary key.
+- **Breaking**: an edge type must be a non-blank String or Symbol.
+- **Breaking**: `depth:` must be a non-negative Integer. `"2"` or `1.5` raises.
+  Earlier versions sent its `to_i`.
+- **Breaking**: a `BigDecimal` or `Rational` `weight` that is not finite as a
+  Float raises `ArgumentError`.
+
+### Fixed
+
+- A `BigDecimal` or `Rational` `weight` goes out as a number. NodeDB reads the
+  text form as 1.0, so a path search can pick the wrong path. Insert an edge
+  again to store its weight as a number.
+
 ## [0.1.0.alpha.16] — 2026-12-25
 
 Tracks NodeDB upstream 0.7.2 at `9d7f4d910`. Requires NodeDB upstream
