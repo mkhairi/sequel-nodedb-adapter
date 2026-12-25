@@ -43,7 +43,7 @@ supplies type mapping, schema parsing and SQL builders.
 | Dataset           | Working — insert / select / where / count / update / delete round-trip; plain identifiers emitted bare, any other name raises. Hash, Array and Set values are written as JSON text |
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 187 examples, 0 failures, against a live daemon |
+| Test suite        | `bundle exec rspec` — 196 examples, 0 failures, against a live daemon |
 | NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (suite last run 2026-12-25 on `9d7f4d910`) |
 | Stability         | **Experimental.** The AR adapter is alpha too, and has the wider feature set. |
 
@@ -332,6 +332,9 @@ class SocialNode < Sequel::Model
 end
 SocialNode.graph_insert_edge(from: "alice", to: "bob", type: "knows")
 SocialNode.graph_traverse(from: "alice", depth: 2)   # => ["bob", ...]
+SocialNode.graph_traverse(from: "alice", type: ["knows", "likes"])
+SocialNode.graph_path(from: "alice", to: "bob", type: "knows", max_depth: 6)
+# => ["alice", "bob"], or [] when there is no path
 SocialNode.graph_stats                                # scoped counters
 SocialNode.graph_delete_edge(from: "alice", to: "bob", type: "knows")
 
@@ -382,6 +385,18 @@ TenantPost.fts_search("machine learning")  # rows of tenant 1 only
 - The `Database` methods, such as `DB.search_fts(table, ...)`, take a table name
   and have no scope.
 
+Graph helpers:
+
+- A node id is a value with `#to_s`, or a saved instance of a model of the same
+  table. A nil or blank id raises `ArgumentError`. So does an instance of
+  another table.
+- `type:` filters `graph_traverse` and `graph_path` by edge type. It takes a
+  String, a Symbol or an Array. An empty Array raises.
+- `depth:` and `max_depth:` must be non-negative Integers.
+- `graph_path` follows the edge direction from `from:` to `to:`.
+- A `weight` edge property makes `graph_path` a weighted search. A `BigDecimal`
+  or `Rational` weight goes out as a Float.
+
 Graph note: libpq prints harmless `could not interpret result from
 server: INSERT EDGE / GRAPH ...` lines to stderr for NodeDB's custom
 command tags — the statements succeed.
@@ -416,7 +431,7 @@ command tags — the statements succeed.
 
 - [x] Sequel model plugins: `nodedb_vector` (`vector_column` +
       `Model.search_vector`), `nodedb_graph` (`graph_insert_edge` /
-      `graph_traverse` / `graph_algo` / `graph_delete_edge` /
+      `graph_traverse` / `graph_path` / `graph_algo` / `graph_delete_edge` /
       `graph_stats`), `nodedb_timeseries` (`since` / `until_time` /
       `time_bucket`), `nodedb_kv` (`kv_get` / `kv_set` / `kv_delete`),
       `nodedb_fts` (`fts_column` + `Model.fts_search`)
