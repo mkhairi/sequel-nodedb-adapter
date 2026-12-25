@@ -6,10 +6,10 @@
 > upstream `main` at `6dc90172e` or newer.
 >
 > This adapter is **experimental, incomplete, and unaudited**. It has
-> **never been used or tested in any production environment**. Core
-> Dataset CRUD works as of alpha.3; the Sequel-native DSL for
-> vector / graph / timeseries is not yet wired in — call
-> `NodeDB::SQL::*` builders directly for those features. APIs may
+> **never been used or tested in any production environment**. Dataset
+> CRUD, the DDL helpers and the model plugins for vector, graph,
+> timeseries, KV and full-text search work. Spatial queries go through
+> the `NodeDB::SQL::Spatial` builders. APIs may
 > change without notice between alpha releases.
 >
 > Run it on disposable data only. Do not point it at customer data,

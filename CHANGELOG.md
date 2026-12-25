@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Pre-`1.0` alpha line: APIs may change between alpha releases without
 deprecation. Bump `N` in `0.1.0.alpha.N` for any user-visible change.
 
-This gem is a **stub**. New NodeDB features land first in
+New NodeDB features land first in
 `activerecord-nodedb-adapter` and mirror here.
 
 ## [Unreleased]

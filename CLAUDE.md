@@ -12,10 +12,11 @@ connection / execution to Sequel's postgres adapter and schema introspection
 to NodeDB's `DESCRIBE`. Sits on top of `nodedb-ruby`.
 
 Dataset CRUD, DDL helpers (`create_collection`, `create_vector_index`),
-and engine helpers (`search_vector`, `graph_stats`) work at the
+and engine helpers (`search_vector`, `graph_stats`, `kv_get`, `kv_set`,
+`kv_delete`, `kv_exists?`, `search_fts`) work at the
 `Database` level, plus schema-driven result typecasting on plain
 single-table selects and model plugins (`nodedb_vector`,
-`nodedb_graph`, `nodedb_timeseries`). New NodeDB
+`nodedb_graph`, `nodedb_timeseries`, `nodedb_kv`, `nodedb_fts`). New NodeDB
 features land first in
 `activerecord-nodedb-adapter`, then mirror here.
 
