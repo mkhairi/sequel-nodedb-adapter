@@ -13,8 +13,16 @@ New NodeDB features land first in
 
 ## [Unreleased]
 
+## [0.1.0.alpha.16] — 2026-12-25
+
+Tracks NodeDB upstream 0.7.2 at `9d7f4d910`. Requires NodeDB upstream
+`main` at `6dc90172e` or newer, `nodedb-ruby >= 0.1.0.alpha.23` and Ruby
+4.0 or later.
+
 ### Added
 
+- `SECURITY.md` says which releases get security fixes and how to report a
+  vulnerability in private.
 - The README lists which calls work on a CRDT collection.
 - The README shows how to use a spatial collection. It lists the `count` limit
   as a known issue.
@@ -25,6 +33,10 @@ New NodeDB features land first in
   `Sequel::UniqueConstraintViolation`. It raised `Sequel::SerializationFailure`,
   which tells a caller to retry, and the retry fails again.
 - The README called the ActiveRecord adapter production-ready. It is alpha.
+- The README said that the vector, graph and timeseries plugins did not exist.
+  They work.
+- The timeseries example set `retention:`, which NodeDB ignores, so it kept
+  every row. The README now shows `CREATE RETENTION POLICY` for expiring rows.
 
 ## [0.1.0.alpha.15] — 2026-12-25
 
