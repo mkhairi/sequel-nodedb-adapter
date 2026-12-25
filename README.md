@@ -29,7 +29,7 @@ supplies type mapping, schema parsing and SQL builders.
 | Repo | Role |
 | ---- | ---- |
 | [`mkhairi/nodedb-ruby`](https://github.com/mkhairi/nodedb-ruby) | core — pgwire connection, type map, SQL builders |
-| [`mkhairi/activerecord-nodedb-adapter`](https://github.com/mkhairi/activerecord-nodedb-adapter) | Rails ActiveRecord adapter (production-ready API surface) |
+| [`mkhairi/activerecord-nodedb-adapter`](https://github.com/mkhairi/activerecord-nodedb-adapter) | Rails ActiveRecord adapter (alpha, with the wider feature set) |
 | [`mkhairi/sequel-nodedb-adapter`](https://github.com/mkhairi/sequel-nodedb-adapter) | **this gem** — Sequel adapter (experimental — Dataset CRUD + model plugins) |
 | [`mkhairi/nodedb-on-rails`](https://github.com/mkhairi/nodedb-on-rails) | Rails 8 sample app exercising every NodeDB engine |
 
@@ -43,9 +43,9 @@ supplies type mapping, schema parsing and SQL builders.
 | Dataset           | Working — insert / select / where / count / update / delete round-trip; plain identifiers emitted bare, any other name raises. Hash, Array and Set values are written as JSON text |
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 175 examples, 0 failures, against a live daemon |
+| Test suite        | `bundle exec rspec` — 187 examples, 0 failures, against a live daemon |
 | NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (latest retest 2026-12-24) |
-| Stability         | **Experimental.** Use the AR adapter for production-shaped work today. |
+| Stability         | **Experimental.** The AR adapter is alpha too, and has the wider feature set. |
 
 ## Requirements
 
@@ -222,6 +222,32 @@ error, so check the spelling. On a timeseries collection it ignores
 DB.run("CREATE RETENTION POLICY metrics_7d ON metrics (RAW RETAIN '7d') " \
        "WITH (EVAL_INTERVAL = '1h')")
 ```
+
+### Spatial collections
+
+`Sequel.lit` puts the `NodeDB::SQL::Spatial` builders into a dataset:
+
+```ruby
+DB.create_collection(:places, engine: :spatial,
+  columns: ["id TEXT PRIMARY KEY", "geom GEOMETRY SPATIAL_INDEX", "name TEXT"])
+
+DB[:places].insert(id: "near", geom: Sequel.lit("ST_Point(-73.98, 40.75)"))   # lon, lat
+DB[:places].insert(id: "far", geom: '{"type":"Point","coordinates":[2.35,48.85]}')
+
+spatial = NodeDB::SQL::Spatial
+within = spatial.within_distance(column: "geom", lat: 40.75, lon: -73.98, meters: 1000)
+DB[:places].where(Sequel.lit(within)).select_map(:id)   # => ["near"]
+
+box = spatial.bbox_filter(column: "geom", min_lon: -75, min_lat: 40, max_lon: -73, max_lat: 41)
+DB[:places].where(Sequel.lit(box)).select_map(:id)      # => ["near"]
+
+distance = spatial.distance_expr(column: "geom", lat: 40.75, lon: -73.98)
+DB[:places].select(:id, Sequel.lit(distance)).order(:distance).all
+# => [{id: "near", distance: "0"}, {id: "far", distance: "5848844.285037328"}]
+```
+
+`distance` is in meters and comes back as a String. `geom` comes back as GeoJSON
+text. The builders do not quote `column:`. Never build it from user input.
 
 ### CRDT collections
 
@@ -424,6 +450,8 @@ workaround history, retests) live in the
 - **Undeclared fields of a schemaless collection come back as Strings.**
   DESCRIBE does not list them, so there is no type to cast to. Use
   `engine: :document_strict` for typed columns.
+- **No `count` over a spatial filter.** `count` with `within_distance` or
+  `bbox_filter` raises `Sequel::DatabaseError`. Use `select_map(:id).size`.
 - **No row locks.** `for_update` and `for_share` take no lock, so
   `Model#lock!` gives no protection. `nowait` and `skip_locked` raise. A
   `lock_style` string with `NOWAIT` or `SKIP LOCKED` does not raise.

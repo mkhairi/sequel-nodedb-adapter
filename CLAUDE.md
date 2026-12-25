@@ -8,7 +8,7 @@ overrides for this gem only.
 ## Project
 
 Sequel adapter for NodeDB. Registers the `:nodedb` scheme. Delegates
-connection / execution to `NodeDB::Connection` and schema introspection
+connection / execution to Sequel's postgres adapter and schema introspection
 to NodeDB's `DESCRIBE`. Sits on top of `nodedb-ruby`.
 
 Dataset CRUD, DDL helpers (`create_collection`, `create_vector_index`),
