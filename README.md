@@ -198,7 +198,7 @@ DB.schema(:articles)
 ```ruby
 DB.create_collection(:articles)                       # schemaless document
 DB.create_collection(:metrics, engine: :timeseries,
-  engine_options: { retention: "7d" })
+  engine_options: { partition_by: "1h" })
 DB.create_collection(:audit, engine: :document_strict,
   columns: ["id TEXT PRIMARY KEY", "actor TEXT"],
   bitemporal: true)                                   # WITH (..., bitemporal=true)
@@ -212,6 +212,16 @@ DB.drop_collection(:articles, if_exists: true)
 
 These work inside `Sequel.migration` blocks. Built-in migrator version
 tracking is supported for the TimestampMigrator — see below.
+
+NodeDB ignores an `engine_options:` key that it does not know and raises no
+error, so check the spelling. On a timeseries collection it ignores
+`retention:` and `compression:` too. To expire rows, run
+`CREATE RETENTION POLICY`:
+
+```ruby
+DB.run("CREATE RETENTION POLICY metrics_7d ON metrics (RAW RETAIN '7d') " \
+       "WITH (EVAL_INTERVAL = '1h')")
+```
 
 ### Migrator version tracking
 
