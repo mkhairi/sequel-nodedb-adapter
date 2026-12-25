@@ -470,16 +470,20 @@ were not retested one by one on that build.
 - **Plain identifiers are emitted bare and unqualified. Any other name
   raises.** NodeDB folds a bare name to lower case. The adapter does not
   find a collection created with a quoted name that has upper-case letters.
-  Use `Sequel.lit` for SQL that you trust. Joins are untested.
+  Use `Sequel.lit` for SQL that you trust. The suite covers only inner joins
+  of two collections.
 - **Undeclared fields of a schemaless collection come back as Strings.**
   DESCRIBE does not list them, so there is no type to cast to. Use
   `engine: :document_strict` for typed columns.
 - **No `count` over a spatial filter.** `count` with `within_distance` or
   `bbox_filter` raises `Sequel::DatabaseError`. Use `select_map(:id).size`.
-- **Self-joins need two aliases on older builds.** On NodeDB builds before
-  `9d7f4d910`, released 0.7.2 included, a join of a collection to itself can
-  return wrong rows without an error when the first side has no alias. Give both
-  sides an alias.
+- **Self-joins need two aliases.** A join of a collection to itself can
+  return wrong values without an error when the first side has no alias.
+  `select_all(:t)` returns the columns of both sides, so a row holds the id of
+  the other side. On NodeDB builds before `9d7f4d910`, released 0.7.2 included,
+  the rows can be wrong too. Give both sides an alias that is not the name of the
+  collection. To load an association of a model to itself, use `eager`. It sends
+  no join.
 - **No row locks.** `for_update` and `for_share` take no lock, so
   `Model#lock!` gives no protection. `nowait` and `skip_locked` raise. A
   `lock_style` string with `NOWAIT` or `SKIP LOCKED` does not raise.

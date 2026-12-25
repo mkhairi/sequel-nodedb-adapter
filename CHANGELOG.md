@@ -46,8 +46,8 @@ Tracks NodeDB upstream 0.7.2 at `9d7f4d910`. Requires NodeDB upstream
 
 ### Documentation
 
-- The README lists the server limits on graph walks, and a known issue with a
-  join of a collection to itself on older NodeDB builds.
+- The README lists the server limits on graph walks, and a known issue: a join of
+  a collection to itself can return wrong values when the first side has no alias.
 
 ## [0.1.0.alpha.16] — 2026-12-25
 
