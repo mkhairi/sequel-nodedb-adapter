@@ -13,6 +13,10 @@ This gem is a **stub**. New NodeDB features land first in
 
 ## [Unreleased]
 
+### Added
+
+- The README lists which calls work on a CRDT collection.
+
 ### Fixed
 
 - A unique violation in a transaction on a CRDT collection raises

@@ -44,6 +44,45 @@ RSpec.describe "CRDT collections" do
 
     after { db.drop_collection(name, if_exists: true) if NODEDB_AVAILABLE }
 
+    it "inserts, updates, rolls back and deletes rows by primary key" do
+      ds.insert(id: "1", title: "a", body: "b")
+      ds.multi_insert([{id: "2", title: "c"}, {id: "3", title: "d"}])
+      expect(ds.where(id: "1").update(title: "e")).to eq(1)
+      expect(ds.where(title: "e").select_map(:body)).to eq(["b"])
+
+      db.transaction do
+        ds.insert(id: "4")
+        raise Sequel::Rollback
+      end
+      model["3"].destroy
+      expect(ds.order(:id).select_map(:id)).to eq(%w[1 2])
+      expect(ds.where(id: %w[1 2]).delete).to eq(2)
+    end
+
+    it "replaces the whole row for an insert with an id that exists" do
+      ds.insert(id: "1", title: "a", body: "b")
+      ds.insert(id: "1", title: "c")
+
+      expect(ds.all).to eq([{id: "1", title: "c", body: nil}])
+    end
+
+    it "refuses insert_conflict and insert_ignore" do
+      [ds.insert_conflict, ds.insert_ignore, ds.insert_conflict(target: :id, update: {title: "b"})].each do |write|
+        expect { write.insert(id: "1", title: "a") }.to raise_error(Sequel::DatabaseError, /not supported/)
+      end
+      expect(ds.count).to eq(0)
+    end
+
+    it "refuses update and delete without a condition on the primary key" do
+      ds.insert(id: "1", title: "a")
+
+      [ds, ds.where(title: "a")].each do |scope|
+        expect { scope.update(title: "b") }.to raise_error(Sequel::DatabaseError, /target rows by primary key/)
+        expect { scope.delete }.to raise_error(Sequel::DatabaseError, /target rows by primary key/)
+      end
+      expect(ds.all).to eq([{id: "1", title: "a", body: nil}])
+    end
+
     it "raises UniqueConstraintViolation for a unique violation, and rolls back the transaction" do
       db.run("CREATE UNIQUE INDEX #{name}_title ON #{name} (title)")
       ds.insert(id: "1", title: "taken")
