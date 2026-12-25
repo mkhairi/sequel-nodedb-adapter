@@ -106,10 +106,10 @@ RSpec.describe "Sequel NodeDB model plugins", :integration do
       it "rejects a nil, blank or foreign node id before querying" do
         other = Sequel::Model(db[:"other_#{name}"].with_extend { def columns = [:id] })
         foreign = other.load(id: "x")
-        model
+        composite = Class.new(Sequel::Model(db[model.table_name])) { set_primary_key [:a, :b] }
 
         expect_no_query do
-          [nil, "", "  ", foreign, model.new].each do |bad|
+          [nil, "", "  ", foreign, model.new, composite.load(a: 1, b: 2)].each do |bad|
             expect { model.graph_insert_edge(from: bad, to: "b", type: "t") }.to raise_error(ArgumentError, /node/)
             expect { model.graph_insert_edge(from: "a", to: bad, type: "t") }.to raise_error(ArgumentError, /node/)
             expect { model.graph_delete_edge(from: bad, to: "b", type: "t") }.to raise_error(ArgumentError, /node/)
@@ -139,15 +139,51 @@ RSpec.describe "Sequel NodeDB model plugins", :integration do
         end
       end
 
+      it "rejects an edge type that is not a String or Symbol before querying" do
+        model
+        expect_no_query do
+          [{knows: 1}, ["knows", ["likes"]], false, 1].each do |bad|
+            expect { model.graph_insert_edge(from: "a", to: "b", type: bad) }.to raise_error(ArgumentError, /edge type/)
+            expect { model.graph_delete_edge(from: "a", to: "b", type: bad) }.to raise_error(ArgumentError, /edge type/)
+            expect { model.graph_traverse(from: "a", type: bad) }.to raise_error(ArgumentError, /edge type/)
+            expect { model.graph_path(from: "a", to: "b", type: bad) }.to raise_error(ArgumentError, /edge type/)
+          end
+        end
+      end
+
+      it "takes a Set of edge types" do
+        edges(%w[a b])
+        edges(%w[a d], type: "likes")
+        edges(%w[a e], type: "blocks")
+
+        expect(model.graph_traverse(from: "a", type: Set["knows", :likes])).to contain_exactly("b", "d")
+      end
+
+      it "returns [] for depth 0" do
+        edges(%w[a b])
+
+        expect(model.graph_traverse(from: "a", depth: 0)).to eq([])
+      end
+
       {"BigDecimal" => ->(n) { BigDecimal(n) }, "Rational" => ->(n) { Rational(n) }}.each do |klass, cast|
         it "sends a #{klass} weight as a number" do
-          heavy = {weight: cast.call(5)}
+          heavy = {"weight" => cast.call("1.5")}
           model.graph_insert_edge(from: "a", to: "d", type: "r", properties: heavy)
-          model.graph_insert_edge(from: "a", to: "m", type: "r", properties: {"weight" => cast.call(1)})
-          model.graph_insert_edge(from: "m", to: "d", type: "r", properties: {weight: cast.call(1)})
+          model.graph_insert_edge(from: "a", to: "m", type: "r", properties: {weight: cast.call("0.6")})
+          model.graph_insert_edge(from: "m", to: "d", type: "r", properties: {weight: cast.call("0.6")})
 
           expect(model.graph_path(from: "a", to: "d")).to eq(%w[a m d])
-          expect(heavy[:weight]).to be_a(cast.call(5).class)
+          expect(heavy["weight"]).to be_a(cast.call("1.5").class)
+        end
+      end
+
+      it "rejects a weight that is not a finite number before querying" do
+        model
+        expect_no_query do
+          [BigDecimal("NaN"), BigDecimal("Infinity"), BigDecimal("1e400"), Rational(10**400)].each do |bad|
+            expect { model.graph_insert_edge(from: "a", to: "b", type: "r", properties: {weight: bad}) }
+              .to raise_error(ArgumentError, /weight must be finite/)
+          end
         end
       end
 

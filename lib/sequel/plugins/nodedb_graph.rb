@@ -15,8 +15,9 @@ module Sequel
     #   SocialNode.graph_path(from: "alice", to: "bob")
     #   SocialNode.graph_stats
     #
-    # A node id is a value with #to_s, or a saved instance of a model of the
-    # same table, which gives its primary key.
+    # A node id is a value with #to_s, or an instance of a model of the same
+    # table with a primary key value, which gives that value. A composite
+    # primary key raises.
     #
     # The helpers work on the nodes and edges of the whole collection. They
     # ignore the conditions of the model's dataset.
@@ -62,11 +63,12 @@ module Sequel
           ids - [start]
         end
 
-        # Node ID strings on a path that follows the edge direction from
-        # `from` to `to`, both included. [] when there is no path.
-        # type: as in graph_traverse.
+        # Node ID strings on the shortest path that follows the edge direction
+        # from `from` to `to`, both included. [] when no path fits inside
+        # max_depth. type: as in graph_traverse.
         #
-        # A `weight` edge property makes this a weighted search.
+        # A `weight` other than 1.0 on a crossed edge makes this a weighted
+        # search.
         def graph_path(from:, to:, type: nil, max_depth: 6)
           rows = db.query_rows(
             "GRAPH PATH IN #{table_name} FROM #{db.literal(graph_node_id(from))} " \
@@ -103,13 +105,19 @@ module Sequel
               raise ArgumentError, "node must be an instance of a model of #{table_name}, got #{node.model}"
             end
             id = node.pk
+            if id.is_a?(Array)
+              raise ArgumentError, "node must have a single-column primary key, got #{node.model.primary_key.inspect}"
+            end
           end
           raise ArgumentError, "node id must not be nil or blank" if id.to_s.strip.empty?
           id.to_s
         end
 
         private def graph_type(type)
-          raise ArgumentError, "edge type must not be nil or blank" if type.to_s.strip.empty?
+          name = type.is_a?(String) || type.is_a?(Symbol)
+          if !name || type.to_s.strip.empty?
+            raise ArgumentError, "edge type must be a non-blank String or Symbol, got #{type.inspect}"
+          end
           type.to_s
         end
 
@@ -120,13 +128,20 @@ module Sequel
 
           properties.to_h do |key, value|
             number = key.to_s == "weight" && (value.is_a?(BigDecimal) || value.is_a?(Rational))
-            [key, number ? value.to_f : value]
+            [key, number ? graph_weight(value) : value]
           end
+        end
+
+        private def graph_weight(value)
+          weight = value.to_f
+          raise ArgumentError, "weight must be finite, got #{value}" unless weight.finite?
+          weight
         end
 
         private def graph_label_clause(type)
           return "" if type.nil?
-          types = Array(type)
+          # Array() turns a Hash into pairs.
+          types = (type.is_a?(Array) || type.is_a?(Set)) ? type.to_a : [type]
           raise ArgumentError, "type: must name at least one edge type" if types.empty?
           " LABEL #{types.map { |t| db.literal(graph_type(t)) }.join(", ")}"
         end
