@@ -232,7 +232,7 @@ module Sequel
         #
         #   DB.create_collection(:articles)                      # schemaless document
         #   DB.create_collection(:metrics, engine: :timeseries,
-        #     engine_options: { retention: "7d" })
+        #     engine_options: { partition_by: "1h" })
         #   DB.create_collection(:audit, engine: :document_strict,
         #     columns: ["id TEXT PRIMARY KEY", "actor TEXT"],
         #     bitemporal: true)
