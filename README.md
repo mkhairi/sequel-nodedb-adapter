@@ -247,6 +247,8 @@ that you do not give become NULL. Use a new id for each row.
   `Sequel::UniqueConstraintViolation` at COMMIT. The whole transaction rolls
   back.
 
+Do not create a unique index on a CRDT collection.
+
 ### Migrator version tracking
 
 ```ruby
