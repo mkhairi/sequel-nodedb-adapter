@@ -484,6 +484,26 @@ were not retested one by one on that build.
   the rows can be wrong too. Give both sides an alias that is not the name of the
   collection. To load an association of a model to itself, use `eager`. It sends
   no join.
+- **A sort by `vector_distance` or `sparse_score` ignores its direction and
+  `distinct`.** NodeDB raises no error. `reverse` on a distance returns the
+  nearest rows, and `distinct` keeps the duplicates. For a distance, compute the
+  value first and sort outside it:
+
+  ```ruby
+  d = Sequel.lit("vector_distance(emb, ARRAY[0.0, 0.0])")
+  scored = DB[:items].select(:id, :topic, d.as(:d)).from_self
+  scored.reverse(:d).limit(10)
+  scored.distinct.select(:topic, :d).order(:d)
+  ```
+
+  NodeDB refuses `sparse_score` in such a dataset. Load the ranked rows with a
+  limit that covers them, and sort them or remove the duplicates in Ruby.
+  Without a limit, NodeDB returns at most 10 rows for a sort by `sparse_score`.
+- **A join with a dataset or a CTE needs its columns by name.** Without a
+  `select`, the row keys are `:"c.id"` and `:"orders.id"`, and `from_self` over
+  the join gives nil for each column. `association_join` always joins a dataset.
+  Use `select(Sequel[:orders][:id], Sequel[:c][:name])`, or `eager` to load an
+  association.
 - **No row locks.** `for_update` and `for_share` take no lock, so
   `Model#lock!` gives no protection. `nowait` and `skip_locked` raise. A
   `lock_style` string with `NOWAIT` or `SKIP LOCKED` does not raise.

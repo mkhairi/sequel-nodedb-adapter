@@ -17,6 +17,8 @@ New NodeDB features land first in
 
 - The README names the builds where a failed unique index leaves its migration
   recorded: before `79440ea82`, released 0.7.2 included.
+- The README tells how to sort by a distance in either direction, which limits
+  a sort by `sparse_score` has, and how to select from a join with a dataset.
 
 ## [0.1.0.alpha.17] — 2026-12-26
 
