@@ -44,7 +44,7 @@ supplies type mapping, schema parsing and SQL builders.
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
 | Test suite        | `bundle exec rspec` — 200 examples, 0 failures, against a live daemon |
-| NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (suite last run 2026-12-26 on `9d7f4d910`) |
+| NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (suite last run 2026-12-26 on `79440ea82`) |
 | Stability         | **Experimental.** The AR adapter is alpha too, and has the wider feature set. |
 
 ## Requirements
@@ -459,7 +459,7 @@ history keeps the record). Canonical per-bug records (reproductions,
 workaround history, retests) live in the
 [AR adapter issue tracker][ar-bugs]; the user-facing summary is
 [KNOWN_ISSUES.md][ar-known]. The full suite last passed on
-**2026-12-26** against upstream `main` at `9d7f4d910`. The known issues
+**2026-12-26** against upstream `main` at `79440ea82`. The known issues
 were not retested one by one on that build.
 
 [ar-bugs]: https://github.com/mkhairi/activerecord-nodedb-adapter/issues?q=%22%5Bupstream%3ANodeDB%5D%22
@@ -495,9 +495,13 @@ were not retested one by one on that build.
   - NodeDB refuses to create a collection whose name was dropped and not
     purged yet. The migration fails when it runs again after a rollback.
   - Do not drop and create the same collection name in one migration.
-  - A unique index on duplicate values raises at COMMIT and creates no index,
+  - On NodeDB builds before `79440ea82`, released 0.7.2 included, a unique index
+    on duplicate values raises at COMMIT and creates no index,
     but the ledger records the migration as applied. A rerun does nothing.
-    Add the index in a new migration.
+    Add the index in a new migration. Released 0.7.2 still lists the index, but
+    it checks no write: drop it first. On `79440ea82`, the `CREATE UNIQUE INDEX`
+    itself raises and the whole migration rolls back. Remove the duplicates and
+    run the migration again.
 - **Cast and key cache.** `create_collection`, `drop_collection` and Sequel's schema
   methods clear it. After DDL sent with `DB.run`, or after a transaction that
   changed columns and rolled back, create a new `Database`.

@@ -13,6 +13,11 @@ New NodeDB features land first in
 
 ## [Unreleased]
 
+### Documentation
+
+- The README names the builds where a failed unique index leaves its migration
+  recorded: before `79440ea82`, released 0.7.2 included.
+
 ## [0.1.0.alpha.17] — 2026-12-26
 
 Tracks NodeDB upstream 0.7.2 at `9d7f4d910`. Requires NodeDB upstream
