@@ -213,10 +213,11 @@ DB.drop_collection(:articles, if_exists: true)
 These work inside `Sequel.migration` blocks. Built-in migrator version
 tracking is supported for the TimestampMigrator — see below.
 
-NodeDB ignores an `engine_options:` key that it does not know and raises no
-error, so check the spelling. On a timeseries collection it ignores
-`retention:` and `compression:` too. To expire rows, run
-`CREATE RETENTION POLICY`:
+NodeDB raises for an `engine_options:` key that it does not know, and the error
+lists the allowed keys. On a timeseries collection it raises for `retention:`
+and `compression:` too. Builds before `65122e5b6`, released 0.7.2 included,
+ignore these keys and raise no error, so check the spelling there. To expire
+rows, run `CREATE RETENTION POLICY`:
 
 ```ruby
 DB.run("CREATE RETENTION POLICY metrics_7d ON metrics (RAW RETAIN '7d') " \
