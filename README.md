@@ -44,7 +44,7 @@ supplies type mapping, schema parsing and SQL builders.
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
 | Test suite        | `bundle exec rspec` — 200 examples, 0 failures, against a live daemon |
-| NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (suite last run 2026-12-26 on `79440ea82`) |
+| NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (suite last run 2026-12-27 on `65122e5b6`) |
 | Stability         | **Experimental.** The AR adapter is alpha too, and has the wider feature set. |
 
 ## Requirements
@@ -459,8 +459,9 @@ history keeps the record). Canonical per-bug records (reproductions,
 workaround history, retests) live in the
 [AR adapter issue tracker][ar-bugs]; the user-facing summary is
 [KNOWN_ISSUES.md][ar-known]. The full suite last passed on
-**2026-12-26** against upstream `main` at `79440ea82`. The known issues
-were not retested one by one on that build.
+**2026-12-27** against upstream `main` at `65122e5b6`. Of the known issues,
+only the entries on self-joins, on sorts and on joins with a dataset or a CTE
+were retested on that build.
 
 [ar-bugs]: https://github.com/mkhairi/activerecord-nodedb-adapter/issues?q=%22%5Bupstream%3ANodeDB%5D%22
 [ar-known]: https://github.com/mkhairi/activerecord-nodedb-adapter/blob/main/docs/KNOWN_ISSUES.md
@@ -477,18 +478,24 @@ were not retested one by one on that build.
   `engine: :document_strict` for typed columns.
 - **No `count` over a spatial filter.** `count` with `within_distance` or
   `bbox_filter` raises `Sequel::DatabaseError`. Use `select_map(:id).size`.
-- **Self-joins need two aliases.** A join of a collection to itself can
+- **Self-joins need two aliases on older builds.** On NodeDB builds before
+  `65122e5b6`, released 0.7.2 included, a join of a collection to itself can
   return wrong values without an error when the first side has no alias.
   `select_all(:t)` returns the columns of both sides, so a row holds the id of
-  the other side. On NodeDB builds before `9d7f4d910`, released 0.7.2 included,
+  the other side. On builds before `9d7f4d910`, released 0.7.2 included,
   the rows can be wrong too. Give both sides an alias that is not the name of the
-  collection. To load an association of a model to itself, use `eager`. It sends
-  no join.
-- **A sort by `vector_distance` or `sparse_score` ignores its direction and
-  `distinct`.** NodeDB raises no error. Measured on `document_strict`
-  collections, on `79440ea82` and released 0.7.2. `reverse` on a distance
-  returns the nearest rows, and `distinct` keeps the duplicates. For a distance,
-  compute the value first and sort outside it:
+  collection. On `65122e5b6`, one alias is enough. A self-join without a
+  `select` holds the id of the second side, so add `select_all` with the first
+  side. To load an association of a model to itself, use `eager`. It sends no
+  join.
+- **A sort by `vector_distance` or `sparse_score` does not support `distinct`,
+  and ignores its direction on older builds.** Measured on `document_strict`
+  collections. On NodeDB builds before `65122e5b6`, released 0.7.2 included,
+  NodeDB raises no error: `reverse` on a distance returns the nearest rows, and
+  `distinct` keeps the duplicates. On `65122e5b6`, the direction applies, and
+  `distinct` on one collection raises `Sequel::DatabaseError`. For a distance,
+  compute the value first and sort outside it. This form works on
+  `65122e5b6` and on released 0.7.2:
 
   ```ruby
   d = Sequel.lit("vector_distance(emb, ARRAY[0.0, 0.0])")
@@ -500,10 +507,13 @@ were not retested one by one on that build.
   For a sparse score, sort the inner dataset by `sparse_score(...) DESC` and give
   it a limit that covers the rows, then call `from_self`. NodeDB refuses
   `sparse_score` in an inner dataset that has no sort. Without the limit, it
-  holds at most 10 rows, without an error.
+  holds at most 10 rows on builds before `65122e5b6`, released 0.7.2 included,
+  without an error.
 - **A join with a dataset or a CTE needs its columns by name.** Without a
-  `select`, the row keys are `:"c.id"` and `:"orders.id"`, and `from_self` over
-  a join with a dataset gives nil for each column. Use
+  `select`, the row keys of a join with a CTE are `:"c.id"` and `:"orders.id"`.
+  On NodeDB builds before `65122e5b6`, released 0.7.2 included, a join with a
+  dataset has such keys too, and `from_self` over it gives nil for each column.
+  On `65122e5b6`, its keys are plain, and `:id` is the id of the second side. Use
   `select(Sequel[:orders][:id], Sequel[:c][:name])`. `association_join` joins a
   dataset too, with the association name as its alias. Use `eager` to load an
   association.
