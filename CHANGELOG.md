@@ -20,6 +20,11 @@ New NodeDB features land first in
 - The README tells how to sort by a distance or a sparse score in either
   direction.
 - The README tells how to select from a join with a dataset.
+- The README names the builds of the limits on self-joins, on sorts by a distance
+  or a sparse score, and on joins with a dataset: before `65122e5b6`, released
+  0.7.2 included. On `65122e5b6`, `distinct` with such a sort raises.
+- The README tells that NodeDB `65122e5b6` raises for an unknown
+  `engine_options:` key. Older builds, released 0.7.2 included, ignore it.
 
 ## [0.1.0.alpha.17] — 2026-12-26
 
