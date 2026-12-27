@@ -15,6 +15,11 @@ New NodeDB features land first in
 
 ### Documentation
 
+- The README tells which queries on a join give nil without an error, and how to
+  prevent it: a query around a join, and a sorted join with an aliased column.
+- The README tells that `save` raises on a model sorted by your own
+  `vector_distance`, and that `search_vector` leaves out a row without a
+  vector.
 - The README names the builds where a failed unique index leaves its migration
   recorded: before `79440ea82`, released 0.7.2 included.
 - The README tells how to sort by a distance or a sparse score in either
