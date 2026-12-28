@@ -304,6 +304,7 @@ same reason (see `migrator_support.rb`'s comments).
 ```ruby
 DB.search_vector(:articles, :embedding, [0.1, 0.2, 0.3], limit: 10)
 # => [{ "surrogate" => 12, "distance" => 0.043 }, ...]
+# A row without a vector is not in the result.
 
 DB.graph_stats(collection: "social_nodes")   # scoped counters
 DB.graph_stats                               # tenant-wide
@@ -461,8 +462,8 @@ workaround history, retests) live in the
 [AR adapter issue tracker][ar-bugs]; the user-facing summary is
 [KNOWN_ISSUES.md][ar-known]. The full suite last passed on
 **2026-12-27** against upstream `main` at `65122e5b6`. Of the known issues,
-only the entries on self-joins, on sorts and on joins with a dataset or a CTE
-were retested on that build.
+only the entries on self-joins, on sorts and on joins were retested on that
+build.
 
 [ar-bugs]: https://github.com/mkhairi/activerecord-nodedb-adapter/issues?q=%22%5Bupstream%3ANodeDB%5D%22
 [ar-known]: https://github.com/mkhairi/activerecord-nodedb-adapter/blob/main/docs/KNOWN_ISSUES.md
@@ -513,11 +514,33 @@ were retested on that build.
 - **A join with a dataset or a CTE needs its columns by name.** Without a
   `select`, the row keys of a join with a CTE are `:"c.id"` and `:"orders.id"`.
   On NodeDB builds before `65122e5b6`, released 0.7.2 included, a join with a
-  dataset has such keys too, and `from_self` over it gives nil for each column.
+  dataset has such keys too, and a plain `from_self` over it gives nil for each
+  column.
   On `65122e5b6`, its keys are plain, and `:id` is the id of the second side. Use
   `select(Sequel[:orders][:id], Sequel[:c][:name])`. `association_join` joins a
   dataset too, with the association name as its alias. Use `eager` to load an
   association.
+- **A query around a join needs the columns of the join by name.** Without them,
+  `from_self` with a condition, an order or an aggregate reads nil, without an
+  error. An aggregate after a `limit` does too, because Sequel puts the join in a
+  subquery: `DB[:orders].join(:customers, id: :customer_id).limit(2).sum(:total)`
+  is nil. Measured on released 0.7.2 and `65122e5b6`. Add
+  `select(Sequel[:orders][:id], Sequel[:orders][:total])` to the join.
+- **A sorted join can lose its aliased columns.** NodeDB returns nil in a column
+  with an alias, without an error, when the order names a column that is not
+  selected under its own name. Measured on released 0.7.2 and `65122e5b6`. Add
+  a constant last sort key with `order_append(nil)`:
+
+  ```ruby
+  DB[:orders].join(:customers, id: :customer_id)
+    .select(Sequel[:orders][:id], Sequel[:customers][:name].as(:customer))
+    .order(Sequel[:orders][:total]).order_append(nil)
+  ```
+
+- **A model sorted by your own `vector_distance` holds two extra values**,
+  `:_surrogate` and `:distance`. `save` then raises `Sequel::DatabaseError`. Use
+  `save_changes`, select the columns by name, or use `search_vector`. Measured on
+  released 0.7.2 and `65122e5b6`.
 - **No row locks.** `for_update` and `for_share` take no lock, so
   `Model#lock!` gives no protection. `nowait` and `skip_locked` raise. A
   `lock_style` string with `NOWAIT` or `SKIP LOCKED` does not raise.
