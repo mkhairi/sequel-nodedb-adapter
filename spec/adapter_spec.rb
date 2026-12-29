@@ -160,7 +160,32 @@ RSpec.describe "Sequel NodeDB adapter", :integration do
 
       hits = db.search_vector(name, :embedding, [0.1, 0.2, 0.3], limit: 1, filter: "title = 'y'")
       expect(hits.map { |h| h["id"] }).to eq(["a2"])
-      expect(hits.first).to include("surrogate" => a_kind_of(Integer), "distance" => a_kind_of(Float))
+      expect(hits.first).to include("surrogate" => a_kind_of(Integer).or(be_nil), "distance" => a_kind_of(Float))
+    end
+
+    # Before 38d9d9f91, a filtered search here has no vector and no distance.
+    it "search_vector with a filter finds the rows of the vector engine" do
+      db.execute("CREATE COLLECTION #{name} (id TEXT PRIMARY KEY, embedding VECTOR(3), t TEXT) WITH (engine='vector', vector_field='embedding', dim=3)")
+      db.execute("INSERT INTO #{name} (id, embedding, t) VALUES ('a', ARRAY[1.0, 0.0, 0.0], 'x'), ('b', ARRAY[0.0, 1.0, 0.0], 'y')")
+      search = ->(filter) { db.search_vector(name, :embedding, [1.0, 0.0, 0.0], filter: filter).map { |h| h["id"] } }
+
+      expect(search.call(nil)).to eq(%w[a b])
+      expect(search.call("t = 'y'")).to eq(["b"])
+      expect(search.call("id = 'b'")).to eq(["b"])
+    end
+
+    # NodeDB 38d9d9f91 returns these rows, also for a key that does not match.
+    it "search_vector leaves out a row without a vector" do
+      db.create_collection(name)
+      db.create_vector_index("idx_#{name}_emb", on: name, column: :embedding, metric: :cosine, dim: 3)
+      db.execute("INSERT INTO #{name} (id, title, embedding) VALUES ('a1', 'x', ARRAY[0.1, 0.2, 0.3])")
+      db.execute("INSERT INTO #{name} (id, title) VALUES ('none', 'y')")
+      search = ->(filter) { db.search_vector(name, :embedding, [0.1, 0.2, 0.3], filter: filter).map { |h| h["id"] } }
+
+      expect(search.call(nil)).to eq(["a1"])
+      expect(search.call("title <> 'z'")).to eq(["a1"])
+      expect(search.call("id = 'a1'")).to eq(["a1"])
+      expect(search.call("id = 'missing'")).to eq([])
     end
 
     it "graph_stats returns scoped counters" do

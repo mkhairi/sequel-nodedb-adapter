@@ -271,14 +271,25 @@ module Sequel
 
         # Nearest-neighbour search. Returns Array of
         # { "id" => ..., "surrogate" => ..., "distance" => ... } hashes.
-        # SEARCH projects id/_surrogate/distance as real result columns;
-        # `id` is the document id.
+        # `id` is the document id. `surrogate` is NodeDB's `_surrogate` column,
+        # and nil on `38d9d9f91` and newer, which do not return that column.
+        # A row without a vector is left out. NodeDB `38d9d9f91` and newer return
+        # it last, without a distance, even when it does not match a filter by
+        # primary key.
         def search_vector(table, column, embedding, limit: 10, filter: nil)
           result = query_rows(::NodeDB::SQL::Vector.search(
             table: table.to_s, column: column.to_s,
             embedding: embedding, limit: limit, filter: filter
           ))
-          result.map do |row|
+          # NodeDB folds the unquoted name. A result where no row has a vector can
+          # lack the column, so the distance counts too. Builds that send
+          # `_surrogate` also give no distance to a filtered search on the vector
+          # engine, where each row has a vector, so there it does not count.
+          vector = column.to_s.downcase
+          result.filter_map do |row|
+            next if row.key?(vector) && row[vector].nil?
+            next if row.key?("distance") && !row.key?("_surrogate") && [nil, "NaN"].include?(row["distance"]&.to_s)
+
             {
               "id" => row["id"],
               "surrogate" => row["_surrogate"] && Integer(row["_surrogate"]),
@@ -523,9 +534,10 @@ module Sequel
           super(sql, values.transform_values { |v| db.write_value(v) })
         end
 
-        # NodeDB accepts NOWAIT and SKIP LOCKED, then ignores them.
+        # Builds before `38d9d9f91`, released 0.7.2 included, accept NOWAIT and
+        # SKIP LOCKED, then ignore them. Newer builds refuse every row lock.
         def select_lock_sql(sql)
-          raise Sequel::Error, "NodeDB ignores NOWAIT and SKIP LOCKED" if @opts[:nowait] || @opts[:skip_locked]
+          raise Sequel::Error, "NodeDB takes no row lock, so NOWAIT and SKIP LOCKED do not apply" if @opts[:nowait] || @opts[:skip_locked]
 
           super
         end

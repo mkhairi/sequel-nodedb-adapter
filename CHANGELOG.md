@@ -13,8 +13,20 @@ New NodeDB features land first in
 
 ## [Unreleased]
 
+### Fixed
+
+- On NodeDB `38d9d9f91`, `search_vector` with a filter by primary key only no
+  longer returns rows without a vector that do not match. A row without a vector
+  is never in the result.
+
 ### Documentation
 
+- The README tells that NodeDB `38d9d9f91` refuses row locks, that `surrogate` is
+  nil there, and that a spatial distance is a Float there.
+- The README tells that a sort by your own `vector_distance` needs
+  `exclude(embedding: nil)` on NodeDB `38d9d9f91`.
+- The README names `38d9d9f91` as the build that fixes a query around a join, a
+  sorted join with an alias, and the extra values of a `vector_distance` sort.
 - The README tells which queries on a join give nil without an error, and how to
   prevent it: a query around a join, and a sorted join with an aliased column.
 - The README tells that `save` raises on a model sorted by your own
