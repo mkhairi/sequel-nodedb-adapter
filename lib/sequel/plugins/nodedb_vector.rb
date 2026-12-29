@@ -19,7 +19,8 @@ module Sequel
         end
 
         # Array of { "id" => ..., "surrogate" => ..., "distance" => ... }.
-        # Delegates to Database#search_vector. The search applies the
+        # Delegates to Database#search_vector, which tells when "surrogate" is
+        # nil. The search applies the
         # conditions of the model's dataset. The distance replaces its order.
         def search_vector(column, embedding, limit: 10, filter: nil)
           scope = Adapters::NodeDB::RowScope.check(dataset, :search_vector, limit_argument: true)

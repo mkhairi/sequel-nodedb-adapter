@@ -43,8 +43,8 @@ supplies type mapping, schema parsing and SQL builders.
 | Dataset           | Working — insert / select / where / count / update / delete round-trip; plain identifiers emitted bare, any other name raises. Hash, Array and Set values are written as JSON text |
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 200 examples, 0 failures, against a live daemon |
-| NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (suite last run 2026-12-27 on `65122e5b6`) |
+| Test suite        | `bundle exec rspec` — 202 examples, 0 failures, against a live daemon |
+| NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (suite last run 2026-12-29 on `38d9d9f91`) |
 | Stability         | **Experimental.** The AR adapter is alpha too, and has the wider feature set. |
 
 ## Requirements
@@ -244,10 +244,11 @@ DB[:places].where(Sequel.lit(box)).select_map(:id)      # => ["near"]
 
 distance = spatial.distance_expr(column: "geom", lat: 40.75, lon: -73.98)
 DB[:places].select(:id, Sequel.lit(distance)).order(:distance).all
-# => [{id: "near", distance: "0"}, {id: "far", distance: "5848844.285037328"}]
+# => [{id: "near", distance: 0.0}, {id: "far", distance: 5848844.285037328}]
 ```
 
-`distance` is in meters and comes back as a String. `geom` comes back as GeoJSON
+`distance` is in meters. It is a Float on NodeDB `38d9d9f91` and newer, and a
+String on older builds. `geom` comes back as GeoJSON
 text. The builders do not quote `column:`. Never build it from user input.
 
 ### CRDT collections
@@ -303,7 +304,8 @@ same reason (see `migrator_support.rb`'s comments).
 
 ```ruby
 DB.search_vector(:articles, :embedding, [0.1, 0.2, 0.3], limit: 10)
-# => [{ "surrogate" => 12, "distance" => 0.043 }, ...]
+# => [{ "id" => "a1", "surrogate" => 12, "distance" => 0.043 }, ...]
+# "surrogate" is nil on NodeDB `38d9d9f91` and newer.
 # A row without a vector is not in the result.
 
 DB.graph_stats(collection: "social_nodes")   # scoped counters
@@ -461,9 +463,9 @@ history keeps the record). Canonical per-bug records (reproductions,
 workaround history, retests) live in the
 [AR adapter issue tracker][ar-bugs]; the user-facing summary is
 [KNOWN_ISSUES.md][ar-known]. The full suite last passed on
-**2026-12-27** against upstream `main` at `65122e5b6`. Of the known issues,
-only the entries on self-joins, on sorts and on joins were retested on that
-build.
+**2026-12-29** against upstream `main` at `38d9d9f91`. Of the known issues,
+only the entries on row locks, on rows without a vector, on a query around a
+join and on sorted joins were retested on that build.
 
 [ar-bugs]: https://github.com/mkhairi/activerecord-nodedb-adapter/issues?q=%22%5Bupstream%3ANodeDB%5D%22
 [ar-known]: https://github.com/mkhairi/activerecord-nodedb-adapter/blob/main/docs/KNOWN_ISSUES.md
@@ -524,11 +526,13 @@ build.
   `from_self` with a condition, an order or an aggregate reads nil, without an
   error. An aggregate after a `limit` does too, because Sequel puts the join in a
   subquery: `DB[:orders].join(:customers, id: :customer_id).limit(2).sum(:total)`
-  is nil. Measured on released 0.7.2 and `65122e5b6`. Add
+  is nil. Measured on released 0.7.2 and `65122e5b6`. `38d9d9f91` returns the
+  values. On the older builds, add
   `select(Sequel[:orders][:id], Sequel[:orders][:total])` to the join.
 - **A sorted join can lose its aliased columns.** NodeDB returns nil in a column
   with an alias, without an error, when the order names a column that is not
-  selected under its own name. Measured on released 0.7.2 and `65122e5b6`. Add
+  selected under its own name. Measured on released 0.7.2 and `65122e5b6`.
+  `38d9d9f91` returns the values. On the older builds, add
   a constant last sort key with `order_append(nil)`:
 
   ```ruby
@@ -537,13 +541,21 @@ build.
     .order(Sequel[:orders][:total]).order_append(nil)
   ```
 
+- **A sort by your own `vector_distance` can return other rows.** With a filter by
+  primary key only, NodeDB `38d9d9f91` also returns the rows whose vector is NULL,
+  when the key does not match them. A `delete` through a subquery then deletes
+  them. Add `exclude(embedding: nil)`. `search_vector` leaves these rows out. Leave
+  the condition out for the vector engine: its rows always have a vector, and
+  older builds find no row with it.
 - **A model sorted by your own `vector_distance` holds two extra values**,
   `:_surrogate` and `:distance`. `save` then raises `Sequel::DatabaseError`. Use
   `save_changes`, select the columns by name, or use `search_vector`. Measured on
-  released 0.7.2 and `65122e5b6`.
-- **No row locks.** `for_update` and `for_share` take no lock, so
-  `Model#lock!` gives no protection. `nowait` and `skip_locked` raise. A
-  `lock_style` string with `NOWAIT` or `SKIP LOCKED` does not raise.
+  released 0.7.2 and `65122e5b6`. `38d9d9f91` returns no extra values.
+- **No row locks.** NodeDB `38d9d9f91` and newer refuse `for_update`, `for_share`
+  and `Model#lock!` with a `Sequel::DatabaseError`. Use a transaction and retry it
+  on SQLSTATE 40001. On older builds, released 0.7.2 included, they take no lock
+  and raise no error. `nowait` and `skip_locked` raise. A
+  `lock_style` string with `NOWAIT` or `SKIP LOCKED` does not raise on those builds.
 - **Migrations run without a transaction.** The changes made before an error
   stay. `UNDROP COLLECTION <name>` restores a dropped collection until the
   server purges it, or until that name is created again. `transaction` in the

@@ -427,13 +427,16 @@ RSpec.describe "Sequel NodeDB on the postgres base classes", :integration do
   end
 
   describe "row locks" do
-    it "does not raise for NOWAIT inside a lock_style string" do
+    # NodeDB 38d9d9f91 and newer refuse a row lock. Older builds ignore it.
+    it "a NOWAIT inside a lock_style string takes no lock, or raises" do
       make
       ds.insert(id: "a")
       expect(ds.lock_style("FOR UPDATE NOWAIT").select_map(:id)).to eq(["a"])
+    rescue Sequel::DatabaseError => e
+      expect(e.message).to include("FOR UPDATE / FOR SHARE")
     end
 
-    it "reads with a plain FOR UPDATE, which takes no lock" do
+    it "a plain FOR UPDATE takes no lock, or raises" do
       make
       ds.insert(id: "a")
       other = solo_db
@@ -442,6 +445,8 @@ RSpec.describe "Sequel NodeDB on the postgres base classes", :integration do
         seen = Thread.new { other.transaction { other[name.to_sym].where(id: "a").for_update.select_map(:id) } }
         expect(seen.join(5)&.value).to eq(["a"])
       end
+    rescue Sequel::DatabaseError => e
+      expect(e.message).to include("FOR UPDATE / FOR SHARE")
     end
   end
 
