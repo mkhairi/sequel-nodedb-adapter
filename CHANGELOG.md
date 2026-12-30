@@ -13,6 +13,12 @@ New NodeDB features land first in
 
 ## [Unreleased]
 
+## [0.1.0.alpha.18] — 2026-12-30
+
+Tracks NodeDB upstream 0.7.2 at `38d9d9f91`. Requires NodeDB upstream
+`main` at `6dc90172e` or newer, `nodedb-ruby >= 0.1.0.alpha.23` and Ruby
+4.0 or later.
+
 ### Fixed
 
 - On NodeDB `38d9d9f91`, `search_vector` with a filter by primary key only no
