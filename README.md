@@ -44,7 +44,7 @@ supplies type mapping, schema parsing and SQL builders.
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
 | Test suite        | `bundle exec rspec` — 202 examples, 0 failures, against a live daemon |
-| NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (suite last run 2026-12-29 on `38d9d9f91`) |
+| NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (suite last run 2026-12-31 on `7c735b314`) |
 | Stability         | **Experimental.** The AR adapter is alpha too, and has the wider feature set. |
 
 ## Requirements
@@ -463,9 +463,10 @@ history keeps the record). Canonical per-bug records (reproductions,
 workaround history, retests) live in the
 [AR adapter issue tracker][ar-bugs]; the user-facing summary is
 [KNOWN_ISSUES.md][ar-known]. The full suite last passed on
-**2026-12-29** against upstream `main` at `38d9d9f91`. Of the known issues,
-only the entries on row locks, on rows without a vector, on a query around a
-join and on sorted joins were retested on that build.
+**2026-12-31** against upstream `main` at `7c735b314`. Of the known issues,
+only the entry on other rows from your own `vector_distance` sort was retested on
+that build. The entries on row locks, on a query around a join and on sorted
+joins were last retested on `38d9d9f91`.
 
 [ar-bugs]: https://github.com/mkhairi/activerecord-nodedb-adapter/issues?q=%22%5Bupstream%3ANodeDB%5D%22
 [ar-known]: https://github.com/mkhairi/activerecord-nodedb-adapter/blob/main/docs/KNOWN_ISSUES.md
@@ -544,7 +545,8 @@ join and on sorted joins were retested on that build.
 - **A sort by your own `vector_distance` can return other rows.** With a filter by
   primary key only, NodeDB `38d9d9f91` also returns the rows whose vector is NULL,
   when the key does not match them. A `delete` through a subquery then deletes
-  them. Add `exclude(embedding: nil)`. `search_vector` leaves these rows out. Leave
+  them. `7c735b314` and newer return only the rows that match. On `38d9d9f91`, add
+  `exclude(embedding: nil)`. `search_vector` leaves these rows out. Leave
   the condition out for the vector engine: its rows always have a vector, and
   older builds find no row with it.
 - **A model sorted by your own `vector_distance` holds two extra values**,

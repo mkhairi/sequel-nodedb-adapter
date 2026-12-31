@@ -13,6 +13,11 @@ New NodeDB features land first in
 
 ## [Unreleased]
 
+### Documentation
+
+- The README names `7c735b314` as the build where a sort by your own
+  `vector_distance` with a filter by primary key returns only the rows that match.
+
 ## [0.1.0.alpha.18] — 2026-12-30
 
 Tracks NodeDB upstream 0.7.2 at `38d9d9f91`. Requires NodeDB upstream

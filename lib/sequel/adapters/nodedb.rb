@@ -274,8 +274,8 @@ module Sequel
         # `id` is the document id. `surrogate` is NodeDB's `_surrogate` column,
         # and nil on `38d9d9f91` and newer, which do not return that column.
         # A row without a vector is left out. NodeDB `38d9d9f91` and newer return
-        # it last, without a distance, even when it does not match a filter by
-        # primary key.
+        # it last, without a distance. `38d9d9f91` does so even when it does not
+        # match a filter by primary key.
         def search_vector(table, column, embedding, limit: 10, filter: nil)
           result = query_rows(::NodeDB::SQL::Vector.search(
             table: table.to_s, column: column.to_s,
