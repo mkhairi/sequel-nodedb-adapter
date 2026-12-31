@@ -15,6 +15,8 @@ New NodeDB features land first in
 
 ### Documentation
 
+- The README warns that `where(embedding: nil)` matches every row on the vector
+  engine, also in a `delete`.
 - The README names `7c735b314` as the build where a sort by your own
   `vector_distance` with a filter by primary key returns only the rows that match.
 

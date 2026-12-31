@@ -547,8 +547,12 @@ joins were last retested on `38d9d9f91`.
   when the key does not match them. A `delete` through a subquery then deletes
   them. `7c735b314` and newer return only the rows that match. On `38d9d9f91`, add
   `exclude(embedding: nil)`. `search_vector` leaves these rows out. Leave
-  the condition out for the vector engine: its rows always have a vector, and
-  older builds find no row with it.
+  the condition out for the vector engine, as the next entry tells.
+- **`where(embedding: nil)` on the vector engine matches every row**, so a
+  `delete` or an `update` on it changes every row. `exclude(embedding: nil)`
+  matches no row. Neither raises an error. Seen on released 0.7.2, `65122e5b6`,
+  `38d9d9f91` and `7c735b314`, for the vector column only. Do not use these
+  conditions: each row of this engine has a vector. `search_vector` is not affected.
 - **A model sorted by your own `vector_distance` holds two extra values**,
   `:_surrogate` and `:distance`. `save` then raises `Sequel::DatabaseError`. Use
   `save_changes`, select the columns by name, or use `search_vector`. Measured on
