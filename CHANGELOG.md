@@ -13,6 +13,23 @@ New NodeDB features land first in
 
 ## [Unreleased]
 
+### Fixed
+
+- Each integer, float, decimal and boolean in a bound variable or a prepared
+  statement carries its type. Before, `call(:insert, ...)` stored them as text in a
+  schemaless collection, and a bound `n > 10` compared text, so it matched 5. On
+  NodeDB `c2110d5d7`, `call(:select, ...)` found no row whose field is a number.
+  Plain `where` and `insert` were right.
+
+  Rows that an older version wrote this way still hold text. A bound boolean no
+  longer finds them, and on NodeDB `c2110d5d7` no number filter does. Convert each
+  such field once, when you upgrade:
+  `UPDATE readings SET n = CAST(n AS BIGINT), ok = CAST(ok AS BOOLEAN);`
+
+  A bound integer against a TEXT column now raises
+  `operator does not exist: text = integer`. Against a TEXT primary key it raises
+  nothing, and on NodeDB `c2110d5d7` a `count` is 0. Pass a String.
+
 ### Documentation
 
 - The README names `7c735b314` as the build where a sort by your own
