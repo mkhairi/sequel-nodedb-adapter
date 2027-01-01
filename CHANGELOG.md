@@ -13,6 +13,12 @@ New NodeDB features land first in
 
 ## [Unreleased]
 
+## [0.1.0.alpha.19] — 2027-01-02
+
+Tracks NodeDB upstream `main` at `c2110d5d7`. Requires NodeDB upstream
+`main` at `6dc90172e` or newer, `nodedb-ruby >= 0.1.0.alpha.23` and Ruby
+4.0 or later.
+
 ### Fixed
 
 - Each integer, float, decimal and boolean in a bound variable or a prepared
