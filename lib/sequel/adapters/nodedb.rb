@@ -79,13 +79,45 @@ module Sequel
 
         # NodeDB rejects the quotes Sequel puts around a time parameter.
         # A Hash, Array or Set is sent as JSON text, as in a literal write.
+        # NodeDB reads an untyped parameter as text. Without a type, a
+        # schemaless field stores 5 as '5', and a filter on a stored number
+        # finds no row.
         def bound_variable_arg(arg, conn)
           case arg
+          when Integer then (arg.bit_length > 63) ? arg.to_s : {value: arg.to_s, type: 20, format: 0}
+          when Float then {value: arg.to_s, type: 701, format: 0}
+          when BigDecimal then {value: arg.to_s("F"), type: 1700, format: 0}
+          when true, false then {value: arg ? "t" : "f", type: 16, format: 0}
           when Time, DateTime then @default_dataset.literal_date_or_time(arg, true)
           when Hash, Array, Set then write_value(arg)
           else super
           end
         end
+
+        # A prepared statement takes its parameter types when it is prepared,
+        # and Sequel passes none. New types need a new statement.
+        private def execute_prepared_statement(conn, name, opts = OPTS, &block)
+          conn.extend(TypedPrepare) unless conn.is_a?(TypedPrepare)
+          conn.use_parameter_types(name.to_s, Array(opts[:arguments]).map do |arg|
+            value = bound_variable_arg(arg, conn)
+            value.is_a?(Hash) ? value.fetch(:type, 0) : 0
+          end)
+          super
+        end
+
+        module TypedPrepare # :nodoc:
+          def use_parameter_types(name, oids)
+            @parameter_types ||= {}
+            if prepared_statements.include?(name) && @parameter_types[name] != oids
+              execute(%(DEALLOCATE "#{name.gsub('"', '""')}"))
+              prepared_statements.delete(name)
+            end
+            @parameter_types[name] = oids
+          end
+
+          def prepare(name, sql, types = @parameter_types.fetch(name, [])) = super
+        end
+        private_constant :TypedPrepare
 
         # Sequel adds RETURNING to every INSERT. NodeDB rejects it inside a
         # transaction on kv, columnar, spatial, timeseries and vector.
