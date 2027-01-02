@@ -2,7 +2,7 @@
 
 > ## ⚠️ ALPHA — DO NOT USE IN PRODUCTION
 >
-> Version: **`0.1.0.alpha.19`**. Requires NodeDB **0.7.3** or newer.
+> Version: **`0.1.0.alpha.20`**. Requires NodeDB **0.7.3** or newer.
 >
 > This adapter is **experimental, incomplete, and unaudited**. It has
 > **never been used or tested in any production environment**. Dataset

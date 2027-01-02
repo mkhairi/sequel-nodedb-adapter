@@ -13,6 +13,11 @@ New NodeDB features land first in
 
 ## [Unreleased]
 
+## [0.1.0.alpha.20] — 2027-01-02
+
+Requires NodeDB 0.7.3 (`c2110d5d7`) or newer, `nodedb-ruby >= 0.1.0.alpha.23`
+and Ruby 4.0 or later.
+
 ### Changed
 
 - **Breaking:** the adapter requires NodeDB 0.7.3 or newer. It no longer works
