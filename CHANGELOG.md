@@ -13,6 +13,15 @@ New NodeDB features land first in
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** the adapter requires NodeDB 0.7.3 or newer. It no longer works
+  around the errors of older builds.
+- **Breaking:** the rows of `search_vector` have no `"surrogate"` key. NodeDB does
+  not return that value.
+- `nowait` and `skip_locked` raise the `Sequel::DatabaseError` of NodeDB when the
+  query runs. Before, the adapter raised `Sequel::Error` for them.
+
 ## [0.1.0.alpha.19] — 2027-01-02
 
 Tracks NodeDB upstream `main` at `c2110d5d7`. Requires NodeDB upstream
