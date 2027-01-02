@@ -2,8 +2,7 @@
 
 > ## ⚠️ ALPHA — DO NOT USE IN PRODUCTION
 >
-> Version: **`0.1.0.alpha.19`**. Requires NodeDB **0.7.2**,
-> upstream `main` at `6dc90172e` or newer.
+> Version: **`0.1.0.alpha.19`**. Requires NodeDB **0.7.3** or newer.
 >
 > This adapter is **experimental, incomplete, and unaudited**. It has
 > **never been used or tested in any production environment**. Dataset
@@ -43,8 +42,8 @@ supplies type mapping, schema parsing and SQL builders.
 | Dataset           | Working — insert / select / where / count / update / delete round-trip; plain identifiers emitted bare, any other name raises. Hash, Array and Set values are written as JSON text |
 | Transactions      | Working — savepoints, `insert_conflict`, bound variables, prepared statements |
 | Engine helpers    | `Database#search_vector` / `#graph_stats` / `#kv_get` / `#kv_set` / `#kv_delete` / `#search_fts`; other engines via `NodeDB::SQL::*` builders |
-| Test suite        | `bundle exec rspec` — 202 examples, 0 failures, against a live daemon |
-| NodeDB versions   | **0.7.2**, `main` at `6dc90172e` or newer (suite last run 2026-12-31 on `7c735b314`) |
+| Test suite        | `bundle exec rspec` — 206 examples, 0 failures, against a live daemon |
+| NodeDB versions   | **0.7.3** or newer (suite last run 2027-01-02 on released 0.7.3) |
 | Stability         | **Experimental.** The AR adapter is alpha too, and has the wider feature set. |
 
 ## Requirements
@@ -52,7 +51,7 @@ supplies type mapping, schema parsing and SQL builders.
 - Ruby 4.0+
 - `sequel` >= 5.106, < 6
 - `nodedb-ruby` >= 0.1.0.alpha.23
-- **NodeDB 0.7.2**, upstream `main` at `6dc90172e` or newer, pgwire on
+- **NodeDB 0.7.3** or newer, pgwire on
   `localhost:6432` by default. Until NodeDB 1.0, this gem supports only
   the latest NodeDB build. NodeDB can change its on-disk format between
   builds, so start with a fresh data directory.
@@ -215,9 +214,7 @@ tracking is supported for the TimestampMigrator — see below.
 
 NodeDB raises for an `engine_options:` key that it does not know, and the error
 lists the allowed keys. On a timeseries collection it raises for `retention:`
-and `compression:` too. Builds before `65122e5b6`, released 0.7.2 included,
-ignore these keys and raise no error, so check the spelling there. To expire
-rows, run `CREATE RETENTION POLICY`:
+and `compression:` too. To expire rows, run `CREATE RETENTION POLICY`:
 
 ```ruby
 DB.run("CREATE RETENTION POLICY metrics_7d ON metrics (RAW RETAIN '7d') " \
@@ -247,8 +244,7 @@ DB[:places].select(:id, Sequel.lit(distance)).order(:distance).all
 # => [{id: "near", distance: 0.0}, {id: "far", distance: 5848844.285037328}]
 ```
 
-`distance` is in meters. It is a Float on NodeDB `38d9d9f91` and newer, and a
-String on older builds. `geom` comes back as GeoJSON
+`distance` is in meters. It is a Float. `geom` comes back as GeoJSON
 text. The builders do not quote `column:`. Never build it from user input.
 
 ### CRDT collections
@@ -304,8 +300,7 @@ same reason (see `migrator_support.rb`'s comments).
 
 ```ruby
 DB.search_vector(:articles, :embedding, [0.1, 0.2, 0.3], limit: 10)
-# => [{ "id" => "a1", "surrogate" => 12, "distance" => 0.043 }, ...]
-# "surrogate" is nil on NodeDB `38d9d9f91` and newer.
+# => [{ "id" => "a1", "distance" => 0.043 }, ...]
 # A row without a vector is not in the result.
 
 DB.graph_stats(collection: "social_nodes")   # scoped counters
@@ -431,7 +426,7 @@ command tags — the statements succeed.
       `engine_options:`, `bitemporal:`), `drop_collection(if_exists:)`,
       `collections`, `create_vector_index` / `drop_vector_index` —
       usable inside `Sequel.migration` blocks
-- [x] Engine helpers on `Database`: `search_vector` (surrogate +
+- [x] Engine helpers on `Database`: `search_vector` (id +
       distance rows), `graph_stats` (scoped + tenant-wide),
       `kv_get` / `kv_set` / `kv_delete`, `search_fts`
 - [x] RSpec integration suite (`spec/`, against live NodeDB,
@@ -463,10 +458,8 @@ history keeps the record). Canonical per-bug records (reproductions,
 workaround history, retests) live in the
 [AR adapter issue tracker][ar-bugs]; the user-facing summary is
 [KNOWN_ISSUES.md][ar-known]. The full suite last passed on
-**2026-12-31** against upstream `main` at `7c735b314`. Of the known issues,
-only the entry on other rows from your own `vector_distance` sort was retested on
-that build. The entries on row locks, on a query around a join and on sorted
-joins were last retested on `38d9d9f91`.
+**2027-01-02** against released 0.7.3. This list leaves out
+what NodeDB 0.7.3 fixes.
 
 [ar-bugs]: https://github.com/mkhairi/activerecord-nodedb-adapter/issues?q=%22%5Bupstream%3ANodeDB%5D%22
 [ar-known]: https://github.com/mkhairi/activerecord-nodedb-adapter/blob/main/docs/KNOWN_ISSUES.md
@@ -483,81 +476,29 @@ joins were last retested on `38d9d9f91`.
   `engine: :document_strict` for typed columns.
 - **No `count` over a spatial filter.** `count` with `within_distance` or
   `bbox_filter` raises `Sequel::DatabaseError`. Use `select_map(:id).size`.
-- **Self-joins need two aliases on older builds.** On NodeDB builds before
-  `65122e5b6`, released 0.7.2 included, a join of a collection to itself can
-  return wrong values without an error when the first side has no alias.
-  `select_all(:t)` returns the columns of both sides, so a row holds the id of
-  the other side. On builds before `9d7f4d910`, released 0.7.2 included,
-  the rows can be wrong too. Give both sides an alias that is not the name of the
-  collection. On `65122e5b6`, one alias is enough. A self-join without a
-  `select` holds the id of the second side, so add `select_all` with the first
-  side. To load an association of a model to itself, use `eager`. It sends no
-  join.
-- **A sort by `vector_distance` or `sparse_score` does not support `distinct`,
-  and ignores its direction on older builds.** Measured on `document_strict`
-  collections. On NodeDB builds before `65122e5b6`, released 0.7.2 included,
-  NodeDB raises no error: `reverse` on a distance returns the nearest rows, and
-  `distinct` keeps the duplicates. On `65122e5b6`, the direction applies, and
-  `distinct` on one collection raises `Sequel::DatabaseError`. For a distance,
-  compute the value first and sort outside it. This form works on
-  `65122e5b6` and on released 0.7.2:
+- **A self-join needs `select_all` with the first side.** Give one side an alias.
+  Without a `select`, the row holds the id of the second side. To load an
+  association of a model to itself, use `eager`. It sends no join.
+- **A sort by `vector_distance` or `sparse_score` does not support `distinct`.**
+  On one collection, it raises `Sequel::DatabaseError`. For a distance, compute
+  the value first and sort outside it:
 
   ```ruby
   d = Sequel.lit("vector_distance(emb, ARRAY[0.0, 0.0])")
   scored = DB[:items].select(:id, :topic, d.as(:d)).from_self
-  scored.reverse(:d).limit(10)
   scored.distinct.select(:topic, :d).order(:d)
   ```
 
-  For a sparse score, sort the inner dataset by `sparse_score(...) DESC` and give
-  it a limit that covers the rows, then call `from_self`. NodeDB refuses
-  `sparse_score` in an inner dataset that has no sort. Without the limit, it
-  holds at most 10 rows on builds before `65122e5b6`, released 0.7.2 included,
-  without an error.
+  For a sparse score, sort the inner dataset by `sparse_score(...) DESC`, then call
+  `from_self`. NodeDB refuses `sparse_score` in an inner dataset that has no sort.
 - **A join with a dataset or a CTE needs its columns by name.** Without a
-  `select`, the row keys of a join with a CTE are `:"c.id"` and `:"orders.id"`.
-  On NodeDB builds before `65122e5b6`, released 0.7.2 included, a join with a
-  dataset has such keys too, and a plain `from_self` over it gives nil for each
-  column.
-  On `65122e5b6`, its keys are plain, and `:id` is the id of the second side. Use
+  `select`, the row keys of a join with a CTE are `:"c.id"` and `:"orders.id"`. For
+  a dataset, the keys are plain, and `:id` is the id of the second side. Use
   `select(Sequel[:orders][:id], Sequel[:c][:name])`. `association_join` joins a
   dataset too, with the association name as its alias. Use `eager` to load an
   association.
-- **A query around a join needs the columns of the join by name.** Without them,
-  `from_self` with a condition, an order or an aggregate reads nil, without an
-  error. An aggregate after a `limit` does too, because Sequel puts the join in a
-  subquery: `DB[:orders].join(:customers, id: :customer_id).limit(2).sum(:total)`
-  is nil. Measured on released 0.7.2 and `65122e5b6`. `38d9d9f91` returns the
-  values. On the older builds, add
-  `select(Sequel[:orders][:id], Sequel[:orders][:total])` to the join.
-- **A sorted join can lose its aliased columns.** NodeDB returns nil in a column
-  with an alias, without an error, when the order names a column that is not
-  selected under its own name. Measured on released 0.7.2 and `65122e5b6`.
-  `38d9d9f91` returns the values. On the older builds, add
-  a constant last sort key with `order_append(nil)`:
-
-  ```ruby
-  DB[:orders].join(:customers, id: :customer_id)
-    .select(Sequel[:orders][:id], Sequel[:customers][:name].as(:customer))
-    .order(Sequel[:orders][:total]).order_append(nil)
-  ```
-
-- **A sort by your own `vector_distance` can return other rows.** With a filter by
-  primary key only, NodeDB `38d9d9f91` also returns the rows whose vector is NULL,
-  when the key does not match them. A `delete` through a subquery then deletes
-  them. `7c735b314` and newer return only the rows that match. On `38d9d9f91`, add
-  `exclude(embedding: nil)`. `search_vector` leaves these rows out. Leave
-  the condition out for the vector engine: its rows always have a vector, and
-  older builds find no row with it.
-- **A model sorted by your own `vector_distance` holds two extra values**,
-  `:_surrogate` and `:distance`. `save` then raises `Sequel::DatabaseError`. Use
-  `save_changes`, select the columns by name, or use `search_vector`. Measured on
-  released 0.7.2 and `65122e5b6`. `38d9d9f91` returns no extra values.
-- **No row locks.** NodeDB `38d9d9f91` and newer refuse `for_update`, `for_share`
-  and `Model#lock!` with a `Sequel::DatabaseError`. Use a transaction and retry it
-  on SQLSTATE 40001. On older builds, released 0.7.2 included, they take no lock
-  and raise no error. `nowait` and `skip_locked` raise. A
-  `lock_style` string with `NOWAIT` or `SKIP LOCKED` does not raise on those builds.
+- **No row locks.** NodeDB refuses `for_update`, `for_share` and `Model#lock!` with
+  a `Sequel::DatabaseError`. Use a transaction and retry it on SQLSTATE 40001.
 - **Migrations run without a transaction.** The changes made before an error
   stay. `UNDROP COLLECTION <name>` restores a dropped collection until the
   server purges it, or until that name is created again. `transaction` in the
@@ -566,13 +507,8 @@ joins were last retested on `38d9d9f91`.
   - NodeDB refuses to create a collection whose name was dropped and not
     purged yet. The migration fails when it runs again after a rollback.
   - Do not drop and create the same collection name in one migration.
-  - On NodeDB builds before `79440ea82`, released 0.7.2 included, a unique index
-    on duplicate values raises at COMMIT and creates no index,
-    but the ledger records the migration as applied. A rerun does nothing.
-    Add the index in a new migration. Released 0.7.2 still lists the index, but
-    it checks no write: drop it first. On `79440ea82`, the `CREATE UNIQUE INDEX`
-    itself raises and the whole migration rolls back. Remove the duplicates and
-    run the migration again.
+  - `CREATE UNIQUE INDEX` on duplicate values raises, and the whole migration
+    rolls back. Remove the duplicates and run the migration again.
 - **Cast and key cache.** `create_collection`, `drop_collection` and Sequel's schema
   methods clear it. After DDL sent with `DB.run`, or after a transaction that
   changed columns and rolled back, create a new `Database`.

@@ -44,9 +44,8 @@ RSpec.describe "Spatial and schemaless collections", :integration do
       rows = ds.select(:id, distance).order(:distance).all
 
       expect(rows.map { |row| row[:id] }).to eq(%w[near nearer geojson far])
-      # NodeDB 38d9d9f91 and newer give the column a number type.
-      expect(rows.map { |row| row[:distance] }).to all(be_a(String)).or all(be_a(Float))
-      expect(rows.map { |row| Float(row[:distance]) }).to match(
+      expect(rows.map { |row| row[:distance] }).to all(be_a(Float))
+      expect(rows.map { |row| row[:distance] }).to match(
         [be_within(1).of(0), be_within(1).of(55.6), be_within(1).of(139.5), be_within(10_000).of(5_848_844)]
       )
     end

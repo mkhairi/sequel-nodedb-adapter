@@ -18,9 +18,8 @@ module Sequel
           vector_columns[name.to_sym] = {dim: dim, metric: metric}
         end
 
-        # Array of { "id" => ..., "surrogate" => ..., "distance" => ... }.
-        # Delegates to Database#search_vector, which tells when "surrogate" is
-        # nil. The search applies the
+        # Array of { "id" => ..., "distance" => ... }. Delegates to
+        # Database#search_vector. The search applies the
         # conditions of the model's dataset. The distance replaces its order.
         def search_vector(column, embedding, limit: 10, filter: nil)
           scope = Adapters::NodeDB::RowScope.check(dataset, :search_vector, limit_argument: true)

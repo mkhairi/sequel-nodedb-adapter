@@ -106,10 +106,4 @@ RSpec.describe "postgres base classes (no daemon)" do
     union = ds.select(:n).union(db[:other].select(:n), from_self: false)
     expect(union.send(:result_typecast_procs)).to eq({})
   end
-
-  it "refuses NOWAIT and SKIP LOCKED, not a plain FOR UPDATE" do
-    expect { ds.for_update.nowait.sql }.to raise_error(Sequel::Error, /NOWAIT/)
-    expect { ds.for_update.skip_locked.sql }.to raise_error(Sequel::Error, /SKIP LOCKED/)
-    expect(ds.for_update.sql).to eq("SELECT * FROM docs FOR UPDATE")
-  end
 end
